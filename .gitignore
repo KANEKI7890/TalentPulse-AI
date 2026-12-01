@@ -1,0 +1,30 @@
+# Environment variables & secrets (never commit real .env)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# ML artifacts (keep directory via .gitkeep)
+backend/ml_artifacts/*.joblib
+backend/ml_artifacts/*.pkl
+
+# Frontend (Node / Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDE & OS
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
