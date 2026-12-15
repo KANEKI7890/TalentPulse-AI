@@ -10,6 +10,7 @@ import {
   Search,
   Upload,
 } from '@element-plus/icons-vue'
+import LiquidGlass from '@/components/LiquidGlass.vue'
 import {
   createDepartmentApi,
   createEmployeeApi,
@@ -51,7 +52,6 @@ const filters = reactive<{
   page_size: 15,
 })
 
-// Employee Create/Edit Drawer
 const drawerOpen = ref(false)
 const editingId = ref<number | null>(null)
 const savingEmployee = ref(false)
@@ -100,7 +100,6 @@ const empRules: FormRules = {
   ],
 }
 
-// Department Create Dialog
 const deptDialogOpen = ref(false)
 const savingDept = ref(false)
 const deptFormRef = ref<FormInstance>()
@@ -116,7 +115,6 @@ const deptRules: FormRules = {
   manager_name: [{ required: true, message: '请输入负责人姓名', trigger: 'blur' }],
 }
 
-// CSV Import Dialog
 const csvDialogOpen = ref(false)
 const selectedCsvFile = ref<File | null>(null)
 const importingCsv = ref(false)
@@ -289,14 +287,35 @@ onMounted(async () => {
 
 <template>
   <div class="employees-wrap">
-    <section class="tp-panel">
-      <div class="tp-panel-body filter-bar">
+    <div class="horizon-bar">
+      <div>
+        <h1 class="page-heading">研发人才档案库</h1>
+        <p class="page-desc">全维度研发效能特征维护、CSV 批量导入清洗与部门编制管理</p>
+      </div>
+      <div class="action-btns">
+        <el-button :icon="FolderAdd" @click="deptDialogOpen = true">新增部门</el-button>
+        <el-button :icon="Download" @click="downloadTemplateCsvApi">模板</el-button>
+        <el-button :icon="Upload" @click="openCsvDialog">批量导入</el-button>
+        <el-button :icon="Download" @click="handleExport">导出 CSV</el-button>
+        <el-button type="primary" :icon="Plus" @click="openCreateDrawer">新增员工</el-button>
+      </div>
+    </div>
+
+    <LiquidGlass
+      :radius="22"
+      :bevel-depth="12"
+      :scale="26"
+      :aberration="1.6"
+      :frost="12"
+      :tint="0.56"
+    >
+      <div class="filter-bar">
         <div class="filter-inputs">
           <el-input
             v-model="filters.keyword"
             placeholder="搜索姓名或工号 (如 EMP0001)"
             clearable
-            style="width: 220px"
+            style="width: 230px"
             :prefix-icon="Search"
             @keyup.enter="handleSearch"
           />
@@ -304,7 +323,7 @@ onMounted(async () => {
             v-model="filters.dept_id"
             placeholder="全部部门"
             clearable
-            style="width: 150px"
+            style="width: 165px"
             @change="handleSearch"
           >
             <el-option
@@ -318,7 +337,7 @@ onMounted(async () => {
             v-model="filters.job_level"
             placeholder="职级"
             clearable
-            style="width: 105px"
+            style="width: 110px"
             @change="handleSearch"
           >
             <el-option v-for="lv in ['P5', 'P6', 'P7', 'P8']" :key="lv" :label="lv" :value="lv" />
@@ -327,118 +346,114 @@ onMounted(async () => {
             v-model="filters.risk_level"
             placeholder="风险等级"
             clearable
-            style="width: 120px"
+            style="width: 130px"
             @change="handleSearch"
           >
             <el-option label="高风险 HIGH" value="HIGH" />
             <el-option label="中风险 MEDIUM" value="MEDIUM" />
             <el-option label="低风险 LOW" value="LOW" />
           </el-select>
-          <el-button type="primary" @click="handleSearch">查询</el-button>
+        </div>
+
+        <div class="filter-actions">
+          <el-button type="primary" @click="handleSearch">筛选</el-button>
           <el-button :icon="Refresh" @click="handleReset">重置</el-button>
         </div>
-
-        <div class="action-btns">
-          <el-button :icon="FolderAdd" @click="deptDialogOpen = true">新增部门</el-button>
-          <el-button type="primary" :icon="Plus" @click="openCreateDrawer">新增员工</el-button>
-          <el-button :icon="Download" @click="downloadTemplateCsvApi">模板</el-button>
-          <el-button :icon="Upload" @click="openCsvDialog">批量导入</el-button>
-          <el-button :icon="Download" @click="handleExport">导出 CSV</el-button>
-        </div>
       </div>
-    </section>
+    </LiquidGlass>
 
-    <section class="tp-panel">
-      <div class="tp-panel-body" style="padding: 0">
-        <el-table v-loading="loading" :data="employees" stripe style="width: 100%">
-          <el-table-column prop="emp_no" label="工号" width="110">
-            <template #default="{ row }">
-              <span class="tp-mono" style="font-size: 12.5px">{{ row.emp_no }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="name" label="姓名" width="96">
-            <template #default="{ row }">
-              <strong>{{ row.name }}</strong>
-            </template>
-          </el-table-column>
-          <el-table-column prop="dept_name" label="研发部门" min-width="120" />
-          <el-table-column label="岗位 / 职级" min-width="170">
-            <template #default="{ row }">
-              <span>{{ row.job_title }}</span>
-              <el-tag size="small" effect="plain" style="margin-left: 6px">{{ row.job_level }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="overtime_hours" label="月加班(h)" width="96" align="right">
-            <template #default="{ row }">{{ row.overtime_hours.toFixed(1) }}</template>
-          </el-table-column>
-          <el-table-column prop="satisfaction_level" label="满意度" width="88" align="right">
-            <template #default="{ row }">{{ row.satisfaction_level.toFixed(3) }}</template>
-          </el-table-column>
-          <el-table-column prop="monthly_salary" label="月薪(k)" width="88" align="right">
-            <template #default="{ row }">{{ row.monthly_salary.toFixed(1) }}</template>
-          </el-table-column>
-          <el-table-column label="预测风险" width="135">
-            <template #default="{ row }">
-              <span class="tp-risk-pill" :class="riskClass(row.latest_prediction?.risk_level)">
-                <template v-if="row.latest_prediction">
-                  {{ row.latest_prediction.risk_level }}
-                  {{ (row.latest_prediction.risk_probability * 100).toFixed(1) }}%
-                </template>
-                <template v-else>待预测</template>
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column label="人才画像" min-width="135">
-            <template #default="{ row }">
-              <span v-if="row.latest_prediction" style="font-size: 12.5px">
-                {{ row.latest_prediction.cluster_label }}
-              </span>
-              <span v-else style="color: var(--tp-text-muted); font-size: 12px">—</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" width="84" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.is_left_history ? 'info' : 'success'" effect="light">
-                {{ row.is_left_history ? '历史离职' : '在职' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="185" fixed="right">
-            <template #default="{ row }">
-              <el-button
-                link
-                type="primary"
-                size="small"
-                @click="router.push({ path: '/risk-center', query: { empId: String(row.id) } })"
-              >
-                仿真
-              </el-button>
-              <el-button link type="primary" size="small" @click="openEditDrawer(row)">
-                编辑
-              </el-button>
-              <el-popconfirm
-                :title="`确认删除员工 ${row.name} (${row.emp_no}) 吗？`"
-                @confirm="handleDelete(row)"
-              >
-                <template #reference>
-                  <el-button link type="danger" size="small">删除</el-button>
-                </template>
-              </el-popconfirm>
-            </template>
-          </el-table-column>
-        </el-table>
+    <section class="cirrus-sheet table-sheet">
+      <el-table v-loading="loading" :data="employees" style="width: 100%">
+        <el-table-column prop="emp_no" label="工号" width="110">
+          <template #default="{ row }">
+            <span class="tp-mono" style="font-size: 12.5px; color: var(--cirrus-sky)">
+              {{ row.emp_no }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="name" label="姓名" width="96">
+          <template #default="{ row }">
+            <span style="font-weight: 500; color: var(--cirrus-obsidian)">{{ row.name }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="dept_name" label="研发部门" min-width="120" />
+        <el-table-column label="岗位 / 职级" min-width="175">
+          <template #default="{ row }">
+            <span>{{ row.job_title }}</span>
+            <span class="level-capsule tp-mono">{{ row.job_level }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="overtime_hours" label="月加班(h)" width="96" align="right">
+          <template #default="{ row }">{{ row.overtime_hours.toFixed(1) }}</template>
+        </el-table-column>
+        <el-table-column prop="satisfaction_level" label="满意度" width="88" align="right">
+          <template #default="{ row }">{{ row.satisfaction_level.toFixed(3) }}</template>
+        </el-table-column>
+        <el-table-column prop="monthly_salary" label="月薪(k)" width="88" align="right">
+          <template #default="{ row }">{{ row.monthly_salary.toFixed(1) }}</template>
+        </el-table-column>
+        <el-table-column label="预测风险" width="138">
+          <template #default="{ row }">
+            <span class="tp-risk-pill" :class="riskClass(row.latest_prediction?.risk_level)">
+              <template v-if="row.latest_prediction">
+                {{ row.latest_prediction.risk_level }}
+                {{ (row.latest_prediction.risk_probability * 100).toFixed(1) }}%
+              </template>
+              <template v-else>待预测</template>
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="人才画像" min-width="140">
+          <template #default="{ row }">
+            <span v-if="row.latest_prediction" class="cluster-pill">
+              {{ row.latest_prediction.cluster_label }}
+            </span>
+            <span v-else style="color: var(--cirrus-ink-muted); font-size: 12px">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="86" align="center">
+          <template #default="{ row }">
+            <span class="state-pill" :class="row.is_left_history ? 'is-left' : 'is-active'">
+              {{ row.is_left_history ? '历史离职' : '在职' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              style="color: var(--cirrus-sky)"
+              @click="router.push({ path: '/risk-center', query: { empId: String(row.id) } })"
+            >
+              仿真
+            </el-button>
+            <el-button link type="primary" size="small" @click="openEditDrawer(row)">
+              编辑
+            </el-button>
+            <el-popconfirm
+              :title="`确认删除员工 ${row.name} (${row.emp_no}) 吗？`"
+              @confirm="handleDelete(row)"
+            >
+              <template #reference>
+                <el-button link type="danger" size="small">删除</el-button>
+              </template>
+            </el-popconfirm>
+          </template>
+        </el-table-column>
+      </el-table>
 
-        <div class="pagination-row">
-          <el-pagination
-            v-model:current-page="filters.page"
-            v-model:page-size="filters.page_size"
-            :page-sizes="[15, 30, 50]"
-            layout="total, sizes, prev, pager, next"
-            :total="total"
-            @current-change="loadEmployees"
-            @size-change="handleSearch"
-          />
-        </div>
+      <div class="pagination-row">
+        <el-pagination
+          v-model:current-page="filters.page"
+          v-model:page-size="filters.page_size"
+          :page-sizes="[15, 30, 50]"
+          layout="total, sizes, prev, pager, next"
+          :total="total"
+          @current-change="loadEmployees"
+          @size-change="handleSearch"
+        />
       </div>
     </section>
 
@@ -609,9 +624,9 @@ onMounted(async () => {
       <div v-if="csvResult" class="csv-summary">
         <div class="csv-stats tp-num">
           <span>总行数：<strong>{{ csvResult.total_rows }}</strong></span>
-          <span style="color: var(--tp-risk-low)">新增：<strong>{{ csvResult.inserted }}</strong></span>
-          <span style="color: var(--tp-primary)">更新：<strong>{{ csvResult.updated }}</strong></span>
-          <span style="color: var(--tp-risk-high)">失败：<strong>{{ csvResult.failed }}</strong></span>
+          <span style="color: var(--cirrus-meadow)">新增：<strong>{{ csvResult.inserted }}</strong></span>
+          <span style="color: var(--cirrus-sky)">更新：<strong>{{ csvResult.updated }}</strong></span>
+          <span style="color: var(--cirrus-rose)">失败：<strong>{{ csvResult.failed }}</strong></span>
         </div>
         <el-table
           v-if="csvResult.errors.length"
@@ -642,33 +657,97 @@ onMounted(async () => {
   gap: 16px;
 }
 
-.filter-bar {
+.horizon-bar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
+  padding: 6px 4px 2px;
 }
 
+.page-heading {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  color: var(--cirrus-obsidian);
+}
+
+.page-desc {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--cirrus-ink-secondary);
+}
+
+.action-btns,
 .filter-inputs,
-.action-btns {
+.filter-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 
+.filter-bar {
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.table-sheet {
+  overflow: hidden;
+  padding: 4px 6px 0;
+}
+
+.level-capsule {
+  display: inline-block;
+  margin-left: 7px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: rgba(241, 245, 249, 0.9);
+  color: var(--cirrus-ink-secondary);
+}
+
+.cluster-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--cirrus-sky-soft);
+  color: #0369a1;
+}
+
+.state-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+}
+.state-pill.is-active {
+  background: var(--cirrus-meadow-soft);
+  color: var(--cirrus-meadow);
+}
+.state-pill.is-left {
+  background: rgba(241, 245, 249, 0.9);
+  color: var(--cirrus-ink-muted);
+}
+
 .pagination-row {
   padding: 14px 20px;
   display: flex;
   justify-content: flex-end;
-  border-top: 1px solid var(--tp-border);
+  border-top: 1px solid var(--cirrus-hairline);
 }
 
 .csv-summary {
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid var(--tp-border);
+  border-top: 1px solid var(--cirrus-hairline);
 }
 
 .csv-stats {

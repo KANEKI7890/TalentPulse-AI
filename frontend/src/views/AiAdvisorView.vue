@@ -9,6 +9,7 @@ import {
   Promotion,
   VideoPause,
 } from '@element-plus/icons-vue'
+import LiquidGlass from '@/components/LiquidGlass.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
 import {
   fetchAiLogsApi,
@@ -30,31 +31,26 @@ import { useAuthStore } from '@/stores/auth'
 const route = useRoute()
 const authStore = useAuthStore()
 
-// Admin vs Employee mode
 const modeTab = ref<'retention' | 'growth' | 'chat'>(
   authStore.isAdmin ? 'retention' : 'growth',
 )
 
-// Employees list for Admin selection
 const employeeOptions = ref<EmployeeAdminOut[]>([])
 const selectedEmpId = ref<number | undefined>(undefined)
 const attachedWhatIf = ref<AiRetentionWhatIf | null>(null)
 const notes = ref('')
 
-// Streaming document generation state (retention / growth)
 const docMarkdown = ref('')
 const docStreaming = ref(false)
 const docMeta = ref<AiStreamDoneEvent | null>(null)
 let docController: AbortController | null = null
 
-// Chat state
 const chatEmpId = ref<number | undefined>(undefined)
 const chatInput = ref('')
 const chatStreaming = ref(false)
 const chatMessages = ref<Array<AiChatMessage & { meta?: AiStreamDoneEvent }>>([])
 let chatController: AbortController | null = null
 
-// History drawer
 const logsDrawerOpen = ref(false)
 const logsLoading = ref(false)
 const logs = ref<AiAdviceLogOut[]>([])
@@ -269,8 +265,15 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="advisor-wrap">
-    <section class="tp-panel advisor-header">
-      <div class="header-left">
+    <LiquidGlass
+      :radius="999"
+      :bevel-depth="10"
+      :scale="24"
+      :aberration="1.5"
+      :frost="12"
+      :tint="0.56"
+    >
+      <div class="advisor-bar">
         <el-segmented
           v-model="modeTab"
           :options="
@@ -285,19 +288,19 @@ onBeforeUnmount(() => {
                 ]
           "
         />
+        <el-button size="small" :icon="Clock" @click="openLogsDrawer">历史诊断记录</el-button>
       </div>
-      <el-button size="small" :icon="Clock" @click="openLogsDrawer">历史诊断记录</el-button>
-    </section>
+    </LiquidGlass>
 
-    <section v-if="modeTab === 'retention' || modeTab === 'growth'" class="tp-panel doc-studio">
-      <div class="tp-panel-header doc-controls">
+    <section v-if="modeTab === 'retention' || modeTab === 'growth'" class="cirrus-sheet doc-studio">
+      <div class="cirrus-sheet-header doc-controls">
         <template v-if="authStore.isAdmin">
           <div class="admin-controls">
             <el-select
               v-model="selectedEmpId"
               filterable
               placeholder="选择要面谈的员工"
-              style="width: 260px"
+              style="width: 265px"
             >
               <el-option
                 v-for="e in employeeOptions"
@@ -318,8 +321,8 @@ onBeforeUnmount(() => {
         </template>
         <template v-else>
           <div>
-            <h2 class="tp-panel-title">个人效能与工作平衡建议生成</h2>
-            <div class="tp-panel-sub">基于个人近期工作强度与部门基线生成结构化成长指引</div>
+            <h2 class="cirrus-sheet-title">个人效能与工作平衡建议生成</h2>
+            <div class="cirrus-sheet-sub">基于个人近期工作强度与部门基线生成结构化成长指引</div>
           </div>
         </template>
 
@@ -333,31 +336,21 @@ onBeforeUnmount(() => {
           >
             停止生成
           </el-button>
-          <el-button
-            v-else
-            type="primary"
-            :icon="Promotion"
-            @click="generateDocument"
-          >
+          <el-button v-else type="primary" :icon="Promotion" @click="generateDocument">
             {{ authStore.isAdmin ? '生成留任面谈方案' : '生成个人成长建议' }}
           </el-button>
-          <el-button
-            v-if="docMarkdown"
-            plain
-            :icon="CopyDocument"
-            @click="copyMarkdown"
-          >
+          <el-button v-if="docMarkdown" plain :icon="CopyDocument" @click="copyMarkdown">
             复制
           </el-button>
         </div>
       </div>
 
       <div v-if="authStore.isAdmin && whatIfSummary" class="whatif-strip">
-        <span>已附加 What-If 策略仿真参数：<strong class="tp-mono">{{ whatIfSummary }}</strong></span>
-        <el-button link type="primary" size="small" @click="attachedWhatIf = null">清除仿真参数</el-button>
+        <span>已附加 What-If 仿真参数：<strong class="tp-mono">{{ whatIfSummary }}</strong></span>
+        <el-button link type="primary" size="small" @click="attachedWhatIf = null">清除</el-button>
       </div>
 
-      <div class="tp-panel-body doc-canvas">
+      <div class="cirrus-sheet-body doc-canvas">
         <MarkdownView v-if="docMarkdown" :content="docMarkdown" :streaming="docStreaming" />
         <el-empty
           v-else
@@ -377,10 +370,10 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <section v-else class="tp-panel chat-studio">
-      <div class="tp-panel-header">
+    <section v-else class="cirrus-sheet chat-studio">
+      <div class="cirrus-sheet-header">
         <div class="chat-head-left">
-          <h2 class="tp-panel-title">
+          <h2 class="cirrus-sheet-title">
             {{ authStore.isAdmin ? '研发团队人才数据分析问答' : '个人成长与发展问答' }}
           </h2>
           <el-select
@@ -450,17 +443,28 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="chat-input-bar">
-        <el-input
-          v-model="chatInput"
-          placeholder="输入问题，按 Enter 发送..."
-          :disabled="chatStreaming"
-          @keyup.enter="sendChat()"
-        />
-        <el-button v-if="chatStreaming" type="danger" plain :icon="VideoPause" @click="stopChatStream">
-          停止
-        </el-button>
-        <el-button v-else type="primary" :icon="Promotion" @click="sendChat()">发送</el-button>
+      <div class="composer-wrap">
+        <LiquidGlass
+          :radius="999"
+          :bevel-depth="10"
+          :scale="22"
+          :aberration="1.4"
+          :frost="12"
+          :tint="0.65"
+        >
+          <div class="chat-input-bar">
+            <el-input
+              v-model="chatInput"
+              placeholder="输入问题，按 Enter 发送..."
+              :disabled="chatStreaming"
+              @keyup.enter="sendChat()"
+            />
+            <el-button v-if="chatStreaming" type="danger" plain :icon="VideoPause" @click="stopChatStream">
+              停止
+            </el-button>
+            <el-button v-else type="primary" :icon="Promotion" @click="sendChat()">发送</el-button>
+          </div>
+        </LiquidGlass>
       </div>
     </section>
 
@@ -476,7 +480,7 @@ onBeforeUnmount(() => {
             @click="activeLogPreview = item"
           >
             <div class="log-top">
-              <el-tag size="small" effect="plain">{{ sceneLabel(item.scene_type) }}</el-tag>
+              <span class="scene-pill">{{ sceneLabel(item.scene_type) }}</span>
               <span class="tp-mono log-id">#{{ item.id }}</span>
             </div>
             <div class="log-meta tp-mono">
@@ -486,10 +490,7 @@ onBeforeUnmount(() => {
           <el-empty v-if="!logsLoading && logs.length === 0" description="暂无历史记录" :image-size="56" />
         </div>
         <div class="log-preview">
-          <MarkdownView
-            v-if="activeLogPreview"
-            :content="activeLogPreview.response_markdown"
-          />
+          <MarkdownView v-if="activeLogPreview" :content="activeLogPreview.response_markdown" />
           <el-empty v-else description="选择一条记录查看正文" :image-size="60" />
         </div>
       </div>
@@ -504,8 +505,8 @@ onBeforeUnmount(() => {
   gap: 16px;
 }
 
-.advisor-header {
-  padding: 14px 20px;
+.advisor-bar {
+  padding: 10px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -534,33 +535,35 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 20px;
-  background: var(--tp-primary-soft);
-  border-bottom: 1px solid #bfdbfe;
+  padding: 10px 24px;
+  background: var(--cirrus-sky-soft);
+  border-bottom: 1px solid var(--cirrus-sky-border);
   font-size: 12.5px;
-  color: #1e40af;
+  color: #0369a1;
 }
 
 .doc-canvas {
-  min-height: 380px;
+  min-height: 400px;
 }
 
 .doc-footer {
-  padding: 10px 20px;
-  border-top: 1px solid var(--tp-border);
-  background: #faf9f6;
+  padding: 12px 24px;
+  border-top: 1px solid var(--cirrus-hairline);
+  background: rgba(248, 250, 252, 0.55);
+  border-bottom-left-radius: 24px;
+  border-bottom-right-radius: 24px;
   display: flex;
   flex-wrap: wrap;
   gap: 18px;
   font-size: 12px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-ink-muted);
 }
 
 .chat-studio {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 180px);
-  min-height: 460px;
+  height: calc(100vh - 196px);
+  min-height: 480px;
 }
 
 .chat-head-left {
@@ -573,7 +576,7 @@ onBeforeUnmount(() => {
 .chat-body {
   flex: 1;
   overflow-y: auto;
-  padding: 20px;
+  padding: 20px 24px;
 }
 
 .chat-empty {
@@ -583,7 +586,7 @@ onBeforeUnmount(() => {
 
 .chat-empty-title {
   font-size: 13.5px;
-  color: var(--tp-text-secondary);
+  color: var(--cirrus-ink-secondary);
   margin-bottom: 12px;
 }
 
@@ -595,19 +598,20 @@ onBeforeUnmount(() => {
 
 .prompt-chip {
   text-align: left;
-  padding: 11px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--tp-border);
-  background: var(--tp-bg);
-  color: var(--tp-text-main);
+  padding: 12px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--cirrus-ink);
   font-size: 13px;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
 }
 
 .prompt-chip:hover {
-  border-color: var(--tp-primary);
-  background: var(--tp-primary-soft);
+  border-color: var(--cirrus-sky-border);
+  background: #ffffff;
+  transform: translateY(-1px);
 }
 
 .message-list {
@@ -630,15 +634,15 @@ onBeforeUnmount(() => {
 
 .msg-bubble {
   max-width: 82%;
-  padding: 12px 16px;
-  border-radius: 10px;
-  border: 1px solid var(--tp-border);
-  background: var(--tp-surface);
+  padding: 13px 18px;
+  border-radius: 20px;
+  border: 1px solid var(--cirrus-hairline);
+  background: rgba(255, 255, 255, 0.88);
 }
 
 .msg-row.is-user .msg-bubble {
-  background: var(--tp-primary);
-  border-color: var(--tp-primary);
+  background: var(--cirrus-obsidian);
+  border-color: var(--cirrus-obsidian);
   color: #ffffff;
 }
 
@@ -651,26 +655,34 @@ onBeforeUnmount(() => {
 .msg-meta {
   margin-top: 8px;
   font-size: 11px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-ink-muted);
+}
+
+.composer-wrap {
+  padding: 12px 20px 18px;
 }
 
 .chat-input-bar {
   display: flex;
   gap: 10px;
-  padding: 14px 20px;
-  border-top: 1px solid var(--tp-border);
-  background: #faf9f6;
+  padding: 8px 10px;
+}
+
+.chat-input-bar :deep(.el-input__wrapper) {
+  border-radius: 999px !important;
+  box-shadow: none !important;
+  background-color: transparent !important;
 }
 
 .logs-layout {
   display: grid;
-  grid-template-columns: 210px 1fr;
+  grid-template-columns: 215px 1fr;
   gap: 14px;
   height: calc(100vh - 110px);
 }
 
 .logs-list {
-  border-right: 1px solid var(--tp-border);
+  border-right: 1px solid var(--cirrus-hairline);
   padding-right: 10px;
   overflow-y: auto;
   display: flex;
@@ -681,16 +693,16 @@ onBeforeUnmount(() => {
 .log-item {
   width: 100%;
   text-align: left;
-  padding: 9px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--tp-border);
-  background: var(--tp-surface);
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--cirrus-hairline);
+  background: rgba(255, 255, 255, 0.75);
   cursor: pointer;
 }
 
 .log-item.is-active {
-  border-color: var(--tp-primary);
-  background: var(--tp-primary-soft);
+  border-color: var(--cirrus-sky);
+  background: var(--cirrus-sky-soft);
 }
 
 .log-top {
@@ -699,15 +711,23 @@ onBeforeUnmount(() => {
   justify-content: space-between;
 }
 
+.scene-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--cirrus-hairline);
+}
+
 .log-id {
   font-size: 11.5px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-ink-muted);
 }
 
 .log-meta {
   margin-top: 6px;
   font-size: 11px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-ink-muted);
 }
 
 .log-preview {

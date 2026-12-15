@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import type * as echarts from 'echarts'
 import { Cpu, Refresh, WarningFilled } from '@element-plus/icons-vue'
 import EChartBox from '@/components/EChartBox.vue'
+import LiquidGlass from '@/components/LiquidGlass.vue'
 import {
   fetchDashboardOverviewApi,
   type DashboardOverviewOut,
@@ -14,16 +15,16 @@ const loading = ref(true)
 const overview = ref<DashboardOverviewOut | null>(null)
 
 const CLUSTER_COLORS: Record<string, string> = {
-  高潜核心骨干: '#1d4ed8',
-  稳定贡献者: '#0d9488',
-  成长停滞期: '#d97706',
-  过劳倦怠高危群: '#dc2626',
+  高潜核心骨干: '#0284c7',
+  稳定贡献者: '#15803d',
+  成长停滞期: '#ea580c',
+  过劳倦怠高危群: '#e11d48',
 }
 
 const RISK_COLORS: Record<string, string> = {
-  HIGH: '#dc2626',
-  MEDIUM: '#d97706',
-  LOW: '#059669',
+  HIGH: '#e11d48',
+  MEDIUM: '#f97316',
+  LOW: '#22c55e',
 }
 
 async function loadOverview() {
@@ -45,10 +46,12 @@ const pcaOption = computed<echarts.EChartsCoreOption>(() => {
   }
 
   return {
+    backgroundColor: 'transparent',
     tooltip: {
       trigger: 'item',
-      backgroundColor: '#141518',
+      backgroundColor: 'rgba(11, 13, 18, 0.92)',
       borderWidth: 0,
+      padding: [10, 14],
       textStyle: { color: '#f8fafc', fontSize: 12 },
       formatter: (params: unknown) => {
         const p = params as { data?: { raw?: (typeof points)[number] } }
@@ -59,29 +62,36 @@ const pcaOption = computed<echarts.EChartsCoreOption>(() => {
           `部门：${r.dept_name}`,
           `画像：${r.cluster_label}`,
           `风险概率：${(r.risk_probability * 100).toFixed(1)}% (${r.risk_level})`,
-          `<span style="color:#93c5fd">点击跳转仿真分析</span>`,
+          `<span style="color:#7dd3fc">点击跳转仿真沙盘</span>`,
         ].join('<br/>')
       },
     },
-    legend: { top: 0, left: 0, icon: 'circle', itemWidth: 9, itemHeight: 9, textStyle: { fontSize: 12 } },
-    grid: { left: 44, right: 20, top: 40, bottom: 32 },
+    legend: {
+      top: 0,
+      left: 0,
+      icon: 'circle',
+      itemWidth: 9,
+      itemHeight: 9,
+      textStyle: { fontSize: 12, color: '#475569' },
+    },
+    grid: { left: 44, right: 20, top: 42, bottom: 32 },
     xAxis: {
       name: 'PC1',
       nameLocation: 'end',
-      splitLine: { lineStyle: { color: '#f0eee8' } },
-      axisLine: { lineStyle: { color: '#d4d1c7' } },
+      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } },
+      axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.35)' } },
     },
     yAxis: {
       name: 'PC2',
-      splitLine: { lineStyle: { color: '#f0eee8' } },
-      axisLine: { lineStyle: { color: '#d4d1c7' } },
+      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } },
+      axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.35)' } },
     },
     series: Array.from(grouped.entries()).map(([label, data]) => ({
       name: label,
       type: 'scatter',
-      symbolSize: 8,
-      itemStyle: { color: CLUSTER_COLORS[label] || '#64748b', opacity: 0.82 },
-      emphasis: { scale: 1.45 },
+      symbolSize: 8.5,
+      itemStyle: { color: CLUSTER_COLORS[label] || '#64748b', opacity: 0.84 },
+      emphasis: { scale: 1.5 },
       data,
     })),
   }
@@ -90,25 +100,39 @@ const pcaOption = computed<echarts.EChartsCoreOption>(() => {
 const deptRiskOption = computed<echarts.EChartsCoreOption>(() => {
   const depts = overview.value?.dept_risk_stats ?? []
   return {
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    legend: { top: 0, left: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 12 } },
-    grid: { left: 14, right: 16, top: 38, bottom: 20, containLabel: true },
+    backgroundColor: 'transparent',
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      backgroundColor: 'rgba(11, 13, 18, 0.92)',
+      borderWidth: 0,
+      textStyle: { color: '#f8fafc', fontSize: 12 },
+    },
+    legend: {
+      top: 0,
+      left: 0,
+      icon: 'circle',
+      itemWidth: 9,
+      itemHeight: 9,
+      textStyle: { fontSize: 12, color: '#475569' },
+    },
+    grid: { left: 12, right: 14, top: 40, bottom: 16, containLabel: true },
     xAxis: {
       type: 'category',
       data: depts.map((d) => d.dept_name),
-      axisLabel: { fontSize: 11.5, color: '#52525b' },
-      axisLine: { lineStyle: { color: '#d4d1c7' } },
+      axisLabel: { fontSize: 11.5, color: '#475569' },
+      axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.3)' } },
     },
     yAxis: {
       type: 'value',
-      splitLine: { lineStyle: { color: '#f0eee8' } },
+      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } },
     },
     series: [
       {
         name: '高风险',
         type: 'bar',
         stack: 'risk',
-        barMaxWidth: 32,
+        barMaxWidth: 30,
         itemStyle: { color: RISK_COLORS.HIGH },
         data: depts.map((d) => ({ value: d.high, deptId: d.dept_id })),
       },
@@ -116,7 +140,7 @@ const deptRiskOption = computed<echarts.EChartsCoreOption>(() => {
         name: '中风险',
         type: 'bar',
         stack: 'risk',
-        barMaxWidth: 32,
+        barMaxWidth: 30,
         itemStyle: { color: RISK_COLORS.MEDIUM },
         data: depts.map((d) => ({ value: d.medium, deptId: d.dept_id })),
       },
@@ -124,8 +148,8 @@ const deptRiskOption = computed<echarts.EChartsCoreOption>(() => {
         name: '低风险',
         type: 'bar',
         stack: 'risk',
-        barMaxWidth: 32,
-        itemStyle: { color: RISK_COLORS.LOW },
+        barMaxWidth: 30,
+        itemStyle: { color: RISK_COLORS.LOW, borderRadius: [6, 6, 0, 0] },
         data: depts.map((d) => ({ value: d.low, deptId: d.dept_id })),
       },
     ],
@@ -135,13 +159,19 @@ const deptRiskOption = computed<echarts.EChartsCoreOption>(() => {
 const clusterRadarOption = computed<echarts.EChartsCoreOption>(() => {
   const clusters = overview.value?.cluster_stats ?? []
   return {
-    tooltip: { trigger: 'item' },
+    backgroundColor: 'transparent',
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: 'rgba(11, 13, 18, 0.92)',
+      borderWidth: 0,
+      textStyle: { color: '#f8fafc', fontSize: 12 },
+    },
     legend: {
       bottom: 0,
       icon: 'circle',
       itemWidth: 8,
       itemHeight: 8,
-      textStyle: { fontSize: 11.5 },
+      textStyle: { fontSize: 11.5, color: '#475569' },
     },
     radar: {
       radius: '62%',
@@ -154,9 +184,9 @@ const clusterRadarOption = computed<echarts.EChartsCoreOption>(() => {
         { name: '代码活跃度', max: 100 },
         { name: '未晋升(×10)', max: 70 },
       ],
-      splitArea: { areaStyle: { color: ['#faf9f6', '#ffffff'] } },
-      axisLine: { lineStyle: { color: '#e6e4dd' } },
-      splitLine: { lineStyle: { color: '#e6e4dd' } },
+      splitArea: { areaStyle: { color: ['rgba(240, 249, 255, 0.45)', 'rgba(255, 255, 255, 0.6)'] } },
+      axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.28)' } },
+      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.22)' } },
     },
     series: [
       {
@@ -172,9 +202,9 @@ const clusterRadarOption = computed<echarts.EChartsCoreOption>(() => {
             Number(c.feature_means.commit_score.toFixed(1)),
             Number((c.feature_means.years_since_promotion * 10).toFixed(1)),
           ],
-          lineStyle: { width: 2, color: CLUSTER_COLORS[c.cluster_label] || '#1d4ed8' },
-          itemStyle: { color: CLUSTER_COLORS[c.cluster_label] || '#1d4ed8' },
-          areaStyle: { opacity: 0.08, color: CLUSTER_COLORS[c.cluster_label] || '#1d4ed8' },
+          lineStyle: { width: 2.2, color: CLUSTER_COLORS[c.cluster_label] || '#0284c7' },
+          itemStyle: { color: CLUSTER_COLORS[c.cluster_label] || '#0284c7' },
+          areaStyle: { opacity: 0.08, color: CLUSTER_COLORS[c.cluster_label] || '#0284c7' },
         })),
       },
     ],
@@ -197,8 +227,12 @@ const otSatOption = computed<echarts.EChartsCoreOption>(() => {
   const labels: Record<string, string> = { HIGH: '高风险', MEDIUM: '中风险', LOW: '低风险' }
 
   return {
+    backgroundColor: 'transparent',
     tooltip: {
       trigger: 'item',
+      backgroundColor: 'rgba(11, 13, 18, 0.92)',
+      borderWidth: 0,
+      textStyle: { color: '#f8fafc', fontSize: 12 },
       formatter: (params: unknown) => {
         const p = params as { data?: { raw?: (typeof points)[number] } }
         const r = p.data?.raw
@@ -206,32 +240,39 @@ const otSatOption = computed<echarts.EChartsCoreOption>(() => {
         return `${r.name}<br/>加班：${r.overtime_hours} h<br/>满意度：${r.satisfaction_level.toFixed(3)}`
       },
     },
-    legend: { top: 0, left: 0, icon: 'circle', itemWidth: 9, itemHeight: 9, textStyle: { fontSize: 12 } },
+    legend: {
+      top: 0,
+      left: 0,
+      icon: 'circle',
+      itemWidth: 9,
+      itemHeight: 9,
+      textStyle: { fontSize: 12, color: '#475569' },
+    },
     grid: { left: 48, right: 24, top: 38, bottom: 34 },
     xAxis: {
       name: '月均加班 (h)',
       nameLocation: 'middle',
       nameGap: 22,
-      splitLine: { lineStyle: { color: '#f0eee8' } },
+      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } },
     },
     yAxis: {
       name: '满意度',
       min: 0,
       max: 1,
-      splitLine: { lineStyle: { color: '#f0eee8' } },
+      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } },
     },
     series: (['HIGH', 'MEDIUM', 'LOW'] as const).map((lvl, idx) => ({
       name: labels[lvl],
       type: 'scatter',
-      symbolSize: 7,
-      itemStyle: { color: RISK_COLORS[lvl], opacity: 0.78 },
+      symbolSize: 7.5,
+      itemStyle: { color: RISK_COLORS[lvl], opacity: 0.8 },
       data: byLevel[lvl] ?? [],
       ...(idx === 0
         ? {
             markLine: {
               silent: true,
               symbol: 'none',
-              lineStyle: { type: 'dashed', color: '#9ca3af', width: 1 },
+              lineStyle: { type: 'dashed', color: '#94a3b8', width: 1 },
               data: [{ xAxis: 35 }, { yAxis: 0.45 }],
             },
           }
@@ -243,9 +284,13 @@ const otSatOption = computed<echarts.EChartsCoreOption>(() => {
 const featureImpOption = computed<echarts.EChartsCoreOption>(() => {
   const list = [...(overview.value?.feature_importances ?? [])].reverse()
   return {
+    backgroundColor: 'transparent',
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
+      backgroundColor: 'rgba(11, 13, 18, 0.92)',
+      borderWidth: 0,
+      textStyle: { color: '#f8fafc', fontSize: 12 },
       valueFormatter: (val: unknown) => `${(Number(val) * 100).toFixed(2)}%`,
     },
     grid: { left: 10, right: 32, top: 10, bottom: 16, containLabel: true },
@@ -254,19 +299,33 @@ const featureImpOption = computed<echarts.EChartsCoreOption>(() => {
       axisLabel: {
         formatter: (v: number) => `${(v * 100).toFixed(0)}%`,
         fontSize: 11,
+        color: '#64748b',
       },
-      splitLine: { lineStyle: { color: '#f0eee8' } },
+      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } },
     },
     yAxis: {
       type: 'category',
       data: list.map((f) => f.label),
-      axisLabel: { fontSize: 12, color: '#3f3f46' },
+      axisLabel: { fontSize: 12, color: '#334155' },
     },
     series: [
       {
         type: 'bar',
         barMaxWidth: 16,
-        itemStyle: { color: '#1d4ed8', borderRadius: [0, 4, 4, 0] },
+        itemStyle: {
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 1,
+            y2: 0,
+            colorStops: [
+              { offset: 0, color: '#38bdf8' },
+              { offset: 1, color: '#0284c7' },
+            ],
+          },
+          borderRadius: [0, 999, 999, 0],
+        },
         data: list.map((f) => Number(f.importance.toFixed(4))),
       },
     ],
@@ -299,147 +358,158 @@ onMounted(loadOverview)
 
 <template>
   <div v-loading="loading" class="dashboard-wrap">
-    <div class="toolbar-row">
-      <div class="toolbar-note">
-        全员离职风险与研发工作负载实时态势总览（支持点击图表点位直接下钻）
+    <div class="horizon-bar">
+      <div>
+        <h1 class="page-heading">全局人才态势驾驶舱</h1>
+        <p class="page-desc">实时洞察研发组织负载、K-Means 人才画像分布与点击下钻策略仿真</p>
       </div>
-      <div class="toolbar-actions">
-        <el-button size="small" :icon="Refresh" @click="loadOverview">刷新态势</el-button>
-        <el-button size="small" :icon="Cpu" @click="router.push('/model-lab')">
-          ML 模型实验室
-        </el-button>
-        <el-button
-          size="small"
-          type="primary"
-          :icon="WarningFilled"
-          @click="router.push('/risk-center')"
-        >
+      <div class="horizon-actions">
+        <el-button :icon="Refresh" @click="loadOverview">刷新态势</el-button>
+        <el-button :icon="Cpu" @click="router.push('/model-lab')">ML 模型实验室</el-button>
+        <el-button type="primary" :icon="WarningFilled" @click="router.push('/risk-center')">
           进入预警仿真
         </el-button>
       </div>
     </div>
 
-    <div v-if="overview" class="telemetry-strip tp-panel">
-      <div class="metric-cell">
-        <span class="metric-label">研发样本库总规模</span>
-        <span class="metric-val tp-num">{{ overview.kpis.total_employees }}</span>
-        <span class="metric-sub tp-num">
-          在职档案 {{ overview.kpis.active_employees }} 人 · 已评估
-          {{ overview.kpis.predicted_employees }} 人
-        </span>
-      </div>
-      <div class="metric-cell">
-        <span class="metric-label">高 / 中风险预警人数</span>
-        <span class="metric-val tp-num" style="color: var(--tp-risk-high)">
-          {{ overview.kpis.high_risk_count }}
-          <span class="metric-slash">/ {{ overview.kpis.medium_risk_count }}</span>
-        </span>
-        <span class="metric-sub">建议优先关注高风险群体 1v1 沟通</span>
-      </div>
-      <div class="metric-cell">
-        <span class="metric-label">团队平均离职概率</span>
-        <span class="metric-val tp-num">
-          {{
-            overview.kpis.average_risk_probability !== null
-              ? `${(overview.kpis.average_risk_probability * 100).toFixed(1)}%`
-              : '—'
-          }}
-        </span>
-        <span class="metric-sub">由当前激活模型全量预测加权计算</span>
-      </div>
-      <div class="metric-cell">
-        <span class="metric-label">当前激活预测模型</span>
-        <span class="metric-val tp-mono" style="font-size: 19px">
-          {{ overview.kpis.active_model?.algorithm_name || '未训练' }}
-        </span>
-        <span class="metric-sub tp-mono">
-          <template v-if="overview.kpis.active_model">
-            AUC {{ overview.kpis.active_model.roc_auc.toFixed(4) }} · 轮廓
-            {{ overview.kpis.active_model.silhouette_score.toFixed(4) }}
-          </template>
-          <template v-else>请前往 ML 模型实验室完成首次训练</template>
-        </span>
-      </div>
-    </div>
-
-    <el-alert
-      v-if="overview && !overview.kpis.active_model"
-      type="warning"
-      show-icon
-      :closable="false"
-      title="当前尚无激活的机器学习模型，散点与风险分布将在训练完成后自动生成"
-      style="margin-top: 16px"
+    <LiquidGlass
+      v-if="overview"
+      :radius="26"
+      :bevel-depth="15"
+      :scale="32"
+      :aberration="2"
+      :frost="12"
+      :tint="0.56"
     >
-      <template #default>
-        <el-button type="primary" size="small" @click="router.push('/model-lab')">
-          立即前往训练模型
-        </el-button>
-      </template>
-    </el-alert>
+      <div class="telemetry-strip">
+        <div class="metric-cell">
+          <div class="metric-top">
+            <span class="accent-dot is-sky" />
+            <span class="metric-label">研发样本总规模</span>
+          </div>
+          <span class="metric-val tp-num">{{ overview.kpis.total_employees }}</span>
+          <span class="metric-sub tp-num">
+            在职 {{ overview.kpis.active_employees }} 人 · 已预测
+            {{ overview.kpis.predicted_employees }} 人
+          </span>
+        </div>
+
+        <div class="metric-cell">
+          <div class="metric-top">
+            <span class="accent-dot is-rose" />
+            <span class="metric-label">高 / 中风险预警</span>
+          </div>
+          <span class="metric-val tp-num" style="color: #be123c">
+            {{ overview.kpis.high_risk_count }}
+            <span class="metric-slash">/ {{ overview.kpis.medium_risk_count }}</span>
+          </span>
+          <span class="metric-sub">建议优先关注高风险群体 1v1 面谈</span>
+        </div>
+
+        <div class="metric-cell">
+          <div class="metric-top">
+            <span class="accent-dot is-citrus" />
+            <span class="metric-label">团队平均离职概率</span>
+          </div>
+          <span class="metric-val tp-num">
+            {{
+              overview.kpis.average_risk_probability !== null
+                ? `${(overview.kpis.average_risk_probability * 100).toFixed(1)}%`
+                : '—'
+            }}
+          </span>
+          <span class="metric-sub">激活模型全量评估加权均值</span>
+        </div>
+
+        <div class="metric-cell">
+          <div class="metric-top">
+            <span class="accent-dot is-meadow" />
+            <span class="metric-label">当前激活预测模型</span>
+          </div>
+          <span class="metric-val tp-mono" style="font-size: 20px">
+            {{ overview.kpis.active_model?.algorithm_name || '未训练' }}
+          </span>
+          <span class="metric-sub tp-mono">
+            <template v-if="overview.kpis.active_model">
+              AUC {{ overview.kpis.active_model.roc_auc.toFixed(4) }} · 轮廓
+              {{ overview.kpis.active_model.silhouette_score.toFixed(4) }}
+            </template>
+            <template v-else>请先在 ML 实验室执行训练</template>
+          </span>
+        </div>
+      </div>
+    </LiquidGlass>
+
+    <div v-if="overview && !overview.kpis.active_model" class="cirrus-sheet empty-cta">
+      <span>当前尚未训练或激活机器学习模型，完成首次训练后将展示全套聚类与风险可视化图谱。</span>
+      <el-button type="primary" size="small" @click="router.push('/model-lab')">
+        立即训练模型
+      </el-button>
+    </div>
 
     <template v-if="overview && overview.kpis.active_model">
       <div class="bento-row bento-7-5">
-        <section class="tp-panel">
-          <div class="tp-panel-header">
+        <section class="cirrus-sheet">
+          <div class="cirrus-sheet-header">
             <div>
-              <h2 class="tp-panel-title">K-Means 人才画像 PCA 二维分布</h2>
-              <div class="tp-panel-sub">基于 6 维工作状态特征降维投影 · 点击任意点位进入仿真</div>
+              <h2 class="cirrus-sheet-title">K-Means 人才画像 PCA 二维投影</h2>
+              <div class="cirrus-sheet-sub">点击任意员工点位直接进入 What-If 策略仿真</div>
             </div>
           </div>
-          <div class="tp-panel-body">
+          <div class="cirrus-sheet-body">
             <EChartBox :option="pcaOption" height="330px" @chart-click="handlePcaClick" />
           </div>
         </section>
 
-        <section class="tp-panel">
-          <div class="tp-panel-header">
+        <section class="cirrus-sheet">
+          <div class="cirrus-sheet-header">
             <div>
-              <h2 class="tp-panel-title">各研发部门离职风险分布</h2>
-              <div class="tp-panel-sub">点击部门柱体跳转至该部门人员档案</div>
+              <h2 class="cirrus-sheet-title">各研发部门离职风险分布</h2>
+              <div class="cirrus-sheet-sub">点击柱体下钻筛选该部门员工档案</div>
             </div>
           </div>
-          <div class="tp-panel-body">
+          <div class="cirrus-sheet-body">
             <EChartBox :option="deptRiskOption" height="330px" @chart-click="handleDeptBarClick" />
           </div>
         </section>
       </div>
 
       <div class="bento-row bento-5-7">
-        <section class="tp-panel">
-          <div class="tp-panel-header">
+        <section class="cirrus-sheet">
+          <div class="cirrus-sheet-header">
             <div>
-              <h2 class="tp-panel-title">四大人才画像多维特征雷达</h2>
-              <div class="tp-panel-sub">工时、加班、绩效、满意度与活跃度群体均值对照</div>
+              <h2 class="cirrus-sheet-title">四大人才画像多维雷达</h2>
+              <div class="cirrus-sheet-sub">工时、加班、绩效、满意度与代码活跃度均值对照</div>
             </div>
           </div>
-          <div class="tp-panel-body">
+          <div class="cirrus-sheet-body">
             <EChartBox :option="clusterRadarOption" height="330px" />
           </div>
         </section>
 
-        <section class="tp-panel">
-          <div class="tp-panel-header">
+        <section class="cirrus-sheet">
+          <div class="cirrus-sheet-header">
             <div>
-              <h2 class="tp-panel-title">加班时长 × 工作满意度风险象限</h2>
-              <div class="tp-panel-sub">虚线标识 35h 加班阈值与 0.45 满意度警戒线</div>
+              <h2 class="cirrus-sheet-title">加班时长 × 工作满意度风险象限</h2>
+              <div class="cirrus-sheet-sub">虚线标注 35h 加班阈值与 0.45 满意度警戒线</div>
             </div>
           </div>
-          <div class="tp-panel-body">
+          <div class="cirrus-sheet-body">
             <EChartBox :option="otSatOption" height="330px" @chart-click="handleOtSatClick" />
           </div>
         </section>
       </div>
 
-      <section class="tp-panel" style="margin-top: 16px">
-        <div class="tp-panel-header">
+      <section class="cirrus-sheet">
+        <div class="cirrus-sheet-header">
           <div>
-            <h2 class="tp-panel-title">全局 12 维特征重要度排序</h2>
-            <div class="tp-panel-sub">
+            <h2 class="cirrus-sheet-title">全局 12 维特征重要度排序</h2>
+            <div class="cirrus-sheet-sub">
               基于当前激活模型（{{ overview.kpis.active_model.algorithm_name }}）提取的离职驱动权重
             </div>
           </div>
         </div>
-        <div class="tp-panel-body">
+        <div class="cirrus-sheet-body">
           <EChartBox :option="featureImpOption" height="320px" />
         </div>
       </section>
@@ -451,24 +521,35 @@ onMounted(loadOverview)
 .dashboard-wrap {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
-.toolbar-row {
+.horizon-bar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 14px;
+  padding: 6px 4px 2px;
 }
 
-.toolbar-note {
-  font-size: 13px;
-  color: var(--tp-text-secondary);
+.page-heading {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  color: var(--cirrus-obsidian);
 }
 
-.toolbar-actions {
+.page-desc {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--cirrus-ink-secondary);
+}
+
+.horizon-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -478,45 +559,77 @@ onMounted(loadOverview)
 }
 
 .metric-cell {
-  padding: 18px 20px;
+  padding: 20px 24px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border-right: 1px solid var(--tp-border);
+  border-right: 1px solid var(--cirrus-hairline);
 }
 
 .metric-cell:last-child {
   border-right: none;
 }
 
+.metric-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.accent-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.accent-dot.is-sky {
+  background: var(--cirrus-sky);
+}
+.accent-dot.is-citrus {
+  background: var(--cirrus-citrus);
+}
+.accent-dot.is-meadow {
+  background: var(--cirrus-meadow);
+}
+.accent-dot.is-rose {
+  background: var(--cirrus-rose);
+}
+
 .metric-label {
   font-size: 12.5px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-ink-secondary);
   font-weight: 500;
 }
 
 .metric-val {
-  font-size: 26px;
-  font-weight: 700;
-  color: var(--tp-text-main);
-  letter-spacing: -0.02em;
-  line-height: 1.2;
+  font-size: 30px;
+  font-weight: 500;
+  color: var(--cirrus-obsidian);
+  letter-spacing: -0.03em;
+  line-height: 1.15;
 }
 
 .metric-slash {
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--tp-risk-medium);
+  font-size: 18px;
+  color: var(--cirrus-citrus);
 }
 
 .metric-sub {
   font-size: 12px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-ink-muted);
+}
+
+.empty-cta {
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 13.5px;
 }
 
 .bento-row {
   display: grid;
-  gap: 16px;
+  gap: 18px;
 }
 
 .bento-7-5 {
@@ -536,7 +649,7 @@ onMounted(loadOverview)
   }
   .metric-cell:nth-child(1),
   .metric-cell:nth-child(2) {
-    border-bottom: 1px solid var(--tp-border);
+    border-bottom: 1px solid var(--cirrus-hairline);
   }
   .bento-7-5,
   .bento-5-7 {
