@@ -293,15 +293,18 @@ class PredictionDetailOut(EmployeePredictionOut):
     predicted_at: datetime
 
 
-class WhatIfRequest(BaseModel):
+class WhatIfParameters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    employee_id: RecordId
     salary_delta_pct: float = Field(default=0, ge=-10, le=30)
     overtime_delta_hours: float = Field(default=0, ge=-40, le=10)
     project_delta: int = Field(default=0, ge=-3, le=2)
     promotion_reset: bool = False
     satisfaction_boost: float = Field(default=0, ge=0, le=.25)
+
+
+class WhatIfRequest(WhatIfParameters):
+    employee_id: RecordId
 
 
 class WhatIfResponse(BaseModel):
@@ -313,3 +316,135 @@ class WhatIfResponse(BaseModel):
     adjusted_risk_level: RiskLevel
     risk_reduction: float = Field(description="原始概率减去干预后概率")
     risk_level_changed: bool
+
+
+AiSceneType = Literal["RETENTION_PLAN", "GROWTH_ADVICE", "QA_CHAT"]
+ChatText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class AiRetentionWhatIf(WhatIfParameters):
+    employee_id: RecordId | None = None
+
+
+class AiRetentionRequest(BaseModel):
+    what_if: AiRetentionWhatIf | None = None
+    notes: ChatText | None = None
+
+
+class AiChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: ChatText
+
+
+class AiChatRequest(BaseModel):
+    question: ChatText
+    history: list[AiChatMessage] = Field(default_factory=list, max_length=20)
+    employee_id: RecordId | None = None
+
+
+class AiAdviceLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    employee_id: int | None
+    user_id: int
+    scene_type: AiSceneType
+    response_markdown: str
+    model_name: str
+    token_usage: int
+    latency_ms: int
+    created_at: datetime
+    is_fallback: bool = False
+
+
+class DashboardActiveModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    algorithm_name: str
+    roc_auc: float
+    silhouette_score: float
+
+
+class DashboardKpis(BaseModel):
+    total_employees: int
+    active_employees: int
+    predicted_employees: int
+    high_risk_count: int
+    medium_risk_count: int
+    average_risk_probability: float | None
+    active_model: DashboardActiveModel | None
+
+
+class DepartmentRiskStats(BaseModel):
+    dept_id: int
+    dept_code: str
+    dept_name: str
+    total_employees: int
+    active_employees: int
+    low: int
+    medium: int
+    high: int
+    average_risk_probability: float | None
+    average_overtime_hours: float | None
+
+
+class ClusterFeatureMeans(BaseModel):
+    monthly_hours: float
+    overtime_hours: float
+    last_eval_score: float
+    satisfaction_level: float
+    commit_score: float
+    years_since_promotion: float
+
+
+class DashboardClusterStats(BaseModel):
+    cluster_id: int
+    cluster_label: str
+    employee_count: int
+    feature_means: ClusterFeatureMeans
+
+
+class DashboardPcaPoint(BaseModel):
+    employee_id: int
+    emp_no: str
+    name: str
+    dept_name: str
+    pca_x: float
+    pca_y: float
+    cluster_label: str
+    risk_level: RiskLevel
+    risk_probability: Probability
+
+
+class DashboardOvertimePoint(BaseModel):
+    employee_id: int
+    name: str
+    overtime_hours: float
+    satisfaction_level: float
+    risk_level: RiskLevel | None
+
+
+class DashboardOverviewOut(BaseModel):
+    kpis: DashboardKpis
+    dept_risk_stats: list[DepartmentRiskStats]
+    cluster_stats: list[DashboardClusterStats]
+    pca_points: list[DashboardPcaPoint]
+    overtime_satisfaction_points: list[DashboardOvertimePoint]
+    feature_importances: list[FeatureImportanceOut]
+
+
+class PersonalRadarMetric(BaseModel):
+    key: str
+    label: str
+    unit: str
+    personal_value: float
+    department_average: float | None
+    max_value: float
+
+
+class DashboardPersonalOut(BaseModel):
+    employee: EmployeeBrief
+    dept_name: str
+    radar_metrics: list[PersonalRadarMetric]
+    status_hint: str
