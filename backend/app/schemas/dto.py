@@ -1,6 +1,15 @@
-from typing import Optional
+from datetime import datetime
+from typing import Annotated, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    AliasChoices,
+    AliasPath,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
 
 class HealthResponse(BaseModel):
@@ -69,3 +78,144 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserInfoResponse
+
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+Code = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
+JobLevel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=16)]
+RecordId = Annotated[int, Field(gt=0, le=2**63 - 1)]
+Count = Annotated[int, Field(ge=0, le=2**31 - 1)]
+Age = Annotated[int, Field(ge=18, le=70)]
+Years = Annotated[float, Field(ge=0, le=999.9)]
+MonthlyHours = Annotated[float, Field(ge=0.1, le=9999.9)]
+OvertimeHours = Annotated[float, Field(ge=0, le=9999.9)]
+Score = Annotated[float, Field(ge=0, le=100)]
+Satisfaction = Annotated[float, Field(ge=0, le=1)]
+Salary = Annotated[float, Field(ge=0, le=9999.99)]
+
+
+class DepartmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dept_code: Code
+    name: Name
+    manager_name: Name
+    target_headcount: Count = 0
+
+
+class DepartmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    dept_code: str
+    name: str
+    manager_name: str
+    target_headcount: int
+    created_at: datetime
+    employee_count: int = Field(default=0, description="在职员工人数")
+
+
+class EmployeeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    emp_no: Code
+    name: Name
+    dept_id: RecordId
+    job_title: Name
+    job_level: JobLevel
+    age: Age
+    tenure_years: Years
+    monthly_hours: MonthlyHours
+    overtime_hours: OvertimeHours
+    project_count: Count = 1
+    commit_score: Score
+    last_eval_score: Score
+    satisfaction_level: Satisfaction
+    monthly_salary: Salary
+    years_since_promotion: Years = 0
+    unused_leave_days: Count = 0
+    training_times: Count = 0
+    is_left_history: bool = False
+
+
+class EmployeeUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    emp_no: Optional[Code] = None
+    name: Optional[Name] = None
+    dept_id: Optional[RecordId] = None
+    job_title: Optional[Name] = None
+    job_level: Optional[JobLevel] = None
+    age: Optional[Age] = None
+    tenure_years: Optional[Years] = None
+    monthly_hours: Optional[MonthlyHours] = None
+    overtime_hours: Optional[OvertimeHours] = None
+    project_count: Optional[Count] = None
+    commit_score: Optional[Score] = None
+    last_eval_score: Optional[Score] = None
+    satisfaction_level: Optional[Satisfaction] = None
+    monthly_salary: Optional[Salary] = None
+    years_since_promotion: Optional[Years] = None
+    unused_leave_days: Optional[Count] = None
+    training_times: Optional[Count] = None
+    is_left_history: Optional[bool] = None
+
+    @field_validator("*")
+    @classmethod
+    def reject_explicit_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("局部更新请省略不修改的字段，员工字段不能为 null")
+        return value
+
+
+class EmployeeSelfOut(EmployeeBrief):
+    """Allowlisted response for an employee viewing their own profile."""
+
+    dept_name: str = Field(validation_alias=AliasChoices("dept_name", AliasPath("department", "name")))
+    age: int
+    tenure_years: float
+    monthly_hours: float
+    overtime_hours: float
+    project_count: int
+    commit_score: float
+    last_eval_score: float
+    satisfaction_level: float
+    monthly_salary: float
+    years_since_promotion: float
+    unused_leave_days: int
+    training_times: int
+
+
+class EmployeePredictionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    risk_probability: float
+    risk_level: str
+    cluster_label: str
+
+
+class EmployeeAdminOut(EmployeeSelfOut):
+    is_left_history: bool
+    created_at: datetime
+    updated_at: datetime
+    latest_prediction: Optional[EmployeePredictionOut] = None
+
+
+class PaginatedEmployeesResponse(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: list[EmployeeAdminOut]
+
+
+class CsvImportError(BaseModel):
+    row: int = Field(description="CSV 行号，表头为第 1 行")
+    message: str
+
+
+class CsvImportResponse(BaseModel):
+    total_rows: int
+    inserted: int
+    updated: int
+    failed: int
+    errors: list[CsvImportError]
