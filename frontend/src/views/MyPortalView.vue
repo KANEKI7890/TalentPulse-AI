@@ -26,6 +26,7 @@ const radarOption = computed<echarts.EChartsCoreOption>(() => {
 
   const normalize = (val: number, max: number) =>
     max > 0 ? Number(((val / max) * 100).toFixed(1)) : 0
+  const hasDepartmentAverage = metrics.some((metric) => metric.department_average !== null)
 
   return {
     backgroundColor: 'transparent',
@@ -55,8 +56,10 @@ const radarOption = computed<echarts.EChartsCoreOption>(() => {
       textStyle: { color: '#475569' },
     },
     radar: {
-      radius: '64%',
-      center: ['50%', '46%'],
+      radius: '60%',
+      center: ['50%', '44%'],
+      axisName: { color: '#334155', fontSize: 12, fontWeight: 500 },
+      axisNameGap: 10,
       indicator: metrics.map((m) => ({ name: m.label, max: 100 })),
       splitArea: { areaStyle: { color: ['rgba(240, 249, 255, 0.45)', 'rgba(255, 255, 255, 0.6)'] } },
       axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.28)' } },
@@ -73,15 +76,15 @@ const radarOption = computed<echarts.EChartsCoreOption>(() => {
             itemStyle: { color: '#0284c7' },
             areaStyle: { color: 'rgba(2, 132, 199, 0.16)' },
           },
-          {
+          ...(hasDepartmentAverage ? [{
             name: '部门在职均值',
             value: metrics.map((m) =>
-              m.department_average !== null ? normalize(m.department_average, m.max_value) : 0,
+              m.department_average !== null ? normalize(m.department_average, m.max_value) : '-',
             ),
             lineStyle: { width: 2, type: 'dashed', color: '#15803d' },
             itemStyle: { color: '#15803d' },
             areaStyle: { color: 'rgba(21, 128, 61, 0.08)' },
-          },
+          }] : []),
         ],
       },
     ],
