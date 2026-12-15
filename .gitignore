@@ -28,3 +28,8 @@ frontend/.vite/
 *.log
 .DS_Store
 Thumbs.db
+
+# Local prompt / design notes
+prompts.md
+prompt.md
+
