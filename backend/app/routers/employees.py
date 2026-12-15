@@ -8,7 +8,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, contains_eager, joinedload, load_only
 
@@ -61,7 +61,10 @@ def _admin_query(
     statement = (
         select(EmployeeProfile, RiskPrediction)
         .join(EmployeeProfile.department)
-        .outerjoin(RiskPrediction, RiskPrediction.id == latest_id)
+        .outerjoin(
+            RiskPrediction,
+            and_(RiskPrediction.employee_id == EmployeeProfile.id, RiskPrediction.id == latest_id),
+        )
     )
     if keyword and (term := keyword.strip()):
         pattern = f"%{term.replace('!', '!!').replace('%', '!%').replace('_', '!_')}%"

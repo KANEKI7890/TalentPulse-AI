@@ -484,3 +484,49 @@ def test_employee_ai_filters_prompt_output_and_history(api, monkeypatch):
     assert moved.status_code == 200, moved.text
     personal = client.get("/api/dashboard/personal", headers=employee).json()
     assert all(metric["department_average"] is None for metric in personal["radar_metrics"])
+
+
+def test_auth_login_register_and_health(api):
+    client, _, _, _ = api
+
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.json() == {
+        "status": "ok",
+        "database": "connected",
+        "ml_model_ready": False,
+        "employee_count": 500,
+    }
+
+    assert client.post("/api/auth/login", json={"username": "admin", "password": "wrong"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "no_such_user", "password": "wrong"}).status_code == 401
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": "Bearer invalid.token"}).status_code == 401
+
+    login_admin = client.post("/api/auth/login", json={"username": "admin", "password": "Admin@123"})
+    assert login_admin.status_code == 200
+    admin_body = login_admin.json()
+    assert "password_hash" not in admin_body["user"]
+    assert admin_body["user"]["role"] == "admin"
+
+    me_admin = client.get("/api/auth/me", headers={"Authorization": f"Bearer {admin_body['access_token']}"})
+    assert me_admin.status_code == 200 and me_admin.json()["username"] == "admin"
+
+    assert client.post("/api/auth/register", json={"username": "admin", "password": "Password123"}).status_code == 400
+    assert client.post("/api/auth/register", json={
+        "username": "new_emp_user", "password": "Password123", "emp_no": "EMP9999",
+    }).status_code == 400
+    assert client.post("/api/auth/register", json={
+        "username": "new_emp_user", "password": "Password123", "emp_no": "EMP0001",
+    }).status_code == 400
+
+    reg = client.post("/api/auth/register", json={
+        "username": "new_emp_user", "password": "Password123", "emp_no": "EMP0002",
+    })
+    assert reg.status_code == 201, reg.text
+    assert reg.json()["role"] == "employee" and reg.json()["employee"]["emp_no"] == "EMP0002"
+
+    login_new = client.post("/api/auth/login", json={"username": "new_emp_user", "password": "Password123"})
+    assert login_new.status_code == 200
+    me_new = client.get("/api/auth/me", headers={"Authorization": f"Bearer {login_new.json()['access_token']}"})
+    assert me_new.status_code == 200 and me_new.json()["employee"]["emp_no"] == "EMP0002"
