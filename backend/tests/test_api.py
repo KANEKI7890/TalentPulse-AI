@@ -2,9 +2,13 @@ import csv
 import io
 from datetime import datetime
 
+import joblib
+import numpy as np
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import BigInteger, create_engine, event, select, text
+from sklearn.model_selection import train_test_split
+from sqlalchemy import BigInteger, create_engine, event, func, select, text, update
 from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
@@ -13,7 +17,8 @@ from sqlalchemy.pool import StaticPool
 from app.core.database import Base, get_db
 from app.core.security import create_access_token
 from app.main import app
-from app.models.entities import MlModelRun, RiskPrediction, SysUser
+from app.models.entities import EmployeeProfile, MlModelRun, RiskPrediction, SysUser
+from app.services import ml_engine
 from app.utils.seed_data import seed_data
 
 
@@ -204,3 +209,109 @@ def test_csv_round_trip_with_partial_failures(api):
     assert client.post("/api/employees/import-csv", headers=admin, files={"file": ("test.txt", b"emp_no\n")}).status_code == 400
     too_large = b"#" * (5 * 1024 * 1024 + 1)
     assert client.post("/api/employees/import-csv", headers=admin, files={"file": ("test.csv", too_large)}).status_code == 413
+
+
+def test_ml_training_activation_and_what_if(api, tmp_path, monkeypatch):
+    client, admin, employee, sessions = api
+    monkeypatch.setattr(ml_engine, "ARTIFACT_DIR", tmp_path)
+    my_profile = client.get("/api/employees/me", headers=employee).json()
+    employee_id = my_profile["id"]
+    assert my_profile["emp_no"] == "EMP0001"
+
+    for method, path, payload in (
+        ("POST", "/train", None), ("GET", "/runs", None),
+        ("POST", "/runs/1/activate", None), ("POST", f"/predict/{employee_id}", None),
+        ("POST", "/what-if", {"employee_id": employee_id}),
+    ):
+        assert client.request(method, f"/api/ml{path}", headers=employee, json=payload).status_code == 403
+    assert client.post(f"/api/ml/predict/{employee_id}", headers=admin).status_code == 409
+
+    response = client.post("/api/ml/train", headers=admin)
+    assert response.status_code == 200, response.text
+    training = response.json()
+    assert training["predictions_refreshed"] == 500
+    runs = training["runs"]
+    assert {run["algorithm_name"] for run in runs} == {"LogisticRegression", "RandomForest", "GradientBoosting"}
+    best = max(runs, key=lambda run: (run["roc_auc"], run["f1_score"]))
+    assert best["roc_auc"] >= .85 and best["id"] == training["active_run_id"]
+    assert [run["id"] for run in runs if run["is_active"]] == [best["id"]]
+    assert client.get("/api/health").json()["ml_model_ready"] is True
+
+    with sessions() as db:
+        profiles = db.scalars(select(EmployeeProfile).order_by(EmployeeProfile.emp_no)).all()
+        features = ml_engine._features(profiles)
+        labels = [p.is_left_history for p in profiles]
+        train, _, _, _ = train_test_split(features, labels, test_size=.2, stratify=labels, random_state=42)
+        assert db.scalar(select(func.count()).select_from(RiskPrediction)) == 500
+
+    assert len(list(tmp_path.glob("*.joblib"))) == 3
+    for run in runs:
+        assert run["train_samples"] == 400 and run["test_samples"] == 100
+        assert len(run["feature_importances"]) == 12 and sum(map(sum, run["confusion_matrix"])) == 100
+        bundle = joblib.load(tmp_path / run["model_path"].split("/")[-1])
+        np.testing.assert_allclose(bundle["classifier"].named_steps["scaler"].mean_, train.mean())
+        np.testing.assert_allclose(list(bundle["feature_medians"].values()), train.median())
+        assert set(bundle["cluster_label_map"].values()) == {
+            "过劳倦怠高危群", "成长停滞期", "高潜核心骨干", "稳定贡献者",
+        }
+
+    response = client.post("/api/ml/what-if", headers=admin, json={
+        "employee_id": employee_id, "salary_delta_pct": 15,
+        "overtime_delta_hours": -25, "promotion_reset": True,
+    })
+    assert response.status_code == 200, response.text
+    scenario = response.json()
+    assert scenario["original_risk_level"] == "HIGH" and scenario["risk_level_changed"]
+    assert scenario["risk_reduction"] > .15
+    assert client.get("/api/employees/me", headers=employee).json() == my_profile
+    noop = client.post("/api/ml/what-if", headers=admin, json={"employee_id": employee_id}).json()
+    assert noop["original_probability"] == noop["adjusted_probability"] and noop["risk_reduction"] == 0
+    assert client.post("/api/ml/what-if", headers=admin, json={
+        "employee_id": employee_id, "salary_delta_pct": 31,
+    }).status_code == 422
+
+    for run in runs:
+        activated = client.post(f"/api/ml/runs/{run['id']}/activate", headers=admin)
+        assert activated.status_code == 200, activated.text
+        assert activated.json()["predictions_refreshed"] == 500
+        history = client.get("/api/ml/runs", headers=admin).json()
+        assert [item["id"] for item in history if item["is_active"]] == [run["id"]]
+        response = client.post(f"/api/ml/predict/{employee_id}", headers=admin)
+        assert response.status_code == 200, response.text
+        prediction = response.json()
+        assert prediction["model_run_id"] == run["id"] and 1 <= len(prediction["top_factors"]) <= 5
+        assert all(factor["direction"] == "risk_up" for factor in prediction["top_factors"])
+        detail = client.get(f"/api/employees/{employee_id}", headers=admin).json()
+        assert detail["latest_prediction"]["risk_probability"] == prediction["risk_probability"]
+
+    with sessions() as db:
+        assert db.scalar(select(func.count()).select_from(RiskPrediction)) == 1500
+    with monkeypatch.context() as patch:
+        patch.setattr(ml_engine, "ARTIFACT_DIR", tmp_path / "missing")
+        assert client.post(f"/api/ml/runs/{best['id']}/activate", headers=admin).status_code == 503
+    with monkeypatch.context() as patch:
+        patch.setattr(ml_engine, "ARTIFACT_DIR", next(tmp_path.glob("*.joblib")))
+        assert client.post("/api/ml/train", headers=admin).status_code == 503
+    history = client.get("/api/ml/runs", headers=admin).json()
+    assert len(history) == 3
+    assert [item["id"] for item in history if item["is_active"]] == [runs[-1]["id"]]
+    with sessions() as db:
+        assert db.scalar(select(func.count()).select_from(RiskPrediction)) == 1500
+
+
+def test_ml_rejects_training_without_historical_departures(api, tmp_path, monkeypatch):
+    client, admin, _, sessions = api
+    monkeypatch.setattr(ml_engine, "ARTIFACT_DIR", tmp_path)
+    with sessions.begin() as db:
+        db.execute(update(EmployeeProfile).values(is_left_history=False))
+    response = client.post("/api/ml/train", headers=admin)
+    assert response.status_code == 422, response.text
+    assert client.get("/api/ml/runs", headers=admin).json() == []
+    assert not list(tmp_path.glob("*.joblib"))
+
+    with sessions() as db:
+        small_group = db.scalars(select(EmployeeProfile).order_by(EmployeeProfile.id).limit(5)).all()
+        small_group[0].is_left_history = small_group[1].is_left_history = True
+        with pytest.raises(HTTPException) as error:
+            ml_engine._train_models(small_group, "small_group", creator_id=1)
+        assert error.value.status_code == 422

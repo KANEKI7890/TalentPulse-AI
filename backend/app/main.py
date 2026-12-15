@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.entities import EmployeeProfile, MlModelRun
-from app.routers import auth, departments, employees
+from app.routers import auth, departments, employees, ml
 from app.schemas.dto import HealthResponse
 
 
@@ -67,3 +67,4 @@ def health_check(
 app.include_router(auth.router)
 app.include_router(departments.router)
 app.include_router(employees.router)
+app.include_router(ml.router)

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import (
     AliasChoices,
@@ -219,3 +219,97 @@ class CsvImportResponse(BaseModel):
     updated: int
     failed: int
     errors: list[CsvImportError]
+
+
+RiskLevel = Literal["LOW", "MEDIUM", "HIGH"]
+Probability = Annotated[float, Field(ge=0, le=1)]
+
+
+class FeatureImportanceOut(BaseModel):
+    feature: str
+    label: str
+    importance: float
+
+
+class MlModelRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    run_tag: str
+    algorithm_name: str
+    train_samples: int
+    test_samples: int
+    accuracy: float
+    precision_score: float
+    recall_score: float
+    f1_score: float
+    roc_auc: float
+    silhouette_score: float
+    feature_importances: list[FeatureImportanceOut] = Field(
+        validation_alias=AliasChoices("feature_importances", "feature_importances_json"),
+    )
+    confusion_matrix: list[list[int]] = Field(
+        validation_alias=AliasChoices("confusion_matrix", "confusion_matrix_json"),
+    )
+    model_path: str
+    is_active: bool
+    created_by: int | None
+    created_at: datetime
+
+
+class MlTrainResponse(BaseModel):
+    run_tag: str
+    active_run_id: int
+    predictions_refreshed: int
+    runs: list[MlModelRunOut]
+
+
+class MlActivateResponse(BaseModel):
+    active_run: MlModelRunOut
+    predictions_refreshed: int
+
+
+class RiskFactorOut(BaseModel):
+    feature: str
+    label: str
+    value: float
+    baseline: float
+    impact: Probability = Field(description="此因子占所有正向风险贡献的比例")
+    direction: Literal["risk_up"] = "risk_up"
+    description: str
+
+
+class PredictionDetailOut(EmployeePredictionOut):
+    employee_id: int
+    model_run_id: int
+    risk_probability: Probability
+    risk_level: RiskLevel
+    cluster_id: int
+    pca_x: float
+    pca_y: float
+    top_factors: list[RiskFactorOut] = Field(
+        validation_alias=AliasChoices("top_factors", "top_factors_json"),
+    )
+    predicted_at: datetime
+
+
+class WhatIfRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    employee_id: RecordId
+    salary_delta_pct: float = Field(default=0, ge=-10, le=30)
+    overtime_delta_hours: float = Field(default=0, ge=-40, le=10)
+    project_delta: int = Field(default=0, ge=-3, le=2)
+    promotion_reset: bool = False
+    satisfaction_boost: float = Field(default=0, ge=0, le=.25)
+
+
+class WhatIfResponse(BaseModel):
+    employee_id: int
+    model_run_id: int
+    original_probability: Probability
+    adjusted_probability: Probability
+    original_risk_level: RiskLevel
+    adjusted_risk_level: RiskLevel
+    risk_reduction: float = Field(description="原始概率减去干预后概率")
+    risk_level_changed: bool
