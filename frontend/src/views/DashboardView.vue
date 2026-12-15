@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import type * as echarts from 'echarts'
+import * as echarts from 'echarts'
 import { Cpu, Refresh, WarningFilled } from '@element-plus/icons-vue'
 import EChartBox from '@/components/EChartBox.vue'
 import LiquidGlass from '@/components/LiquidGlass.vue'
@@ -25,7 +25,9 @@ const RISK_COLORS: Record<string, string> = {
   HIGH: '#e11d48',
   MEDIUM: '#f97316',
   LOW: '#22c55e',
+  UNSCORED: '#94a3b8',
 }
+const encodeHTML = echarts.format.encodeHTML
 
 async function loadOverview() {
   loading.value = true
@@ -58,23 +60,23 @@ const pcaOption = computed<echarts.EChartsCoreOption>(() => {
         const r = p.data?.raw
         if (!r) return ''
         return [
-          `<strong>${r.name}</strong> (${r.emp_no})`,
-          `部门：${r.dept_name}`,
-          `画像：${r.cluster_label}`,
-          `风险概率：${(r.risk_probability * 100).toFixed(1)}% (${r.risk_level})`,
+          `<strong>${encodeHTML(r.name)}</strong> (${encodeHTML(r.emp_no)})`,
+          `部门：${encodeHTML(r.dept_name)}`,
+          `画像：${encodeHTML(r.cluster_label)}`,
+          `风险概率：${(r.risk_probability * 100).toFixed(1)}% (${encodeHTML(r.risk_level)})`,
           `<span style="color:#7dd3fc">点击跳转仿真沙盘</span>`,
         ].join('<br/>')
       },
     },
     legend: {
       top: 0,
-      left: 0,
+      right: 12,
       icon: 'circle',
       itemWidth: 9,
       itemHeight: 9,
       textStyle: { fontSize: 12, color: '#475569' },
     },
-    grid: { left: 44, right: 20, top: 42, bottom: 32 },
+    grid: { left: 44, right: 20, top: 52, bottom: 32 },
     xAxis: {
       name: 'PC1',
       nameLocation: 'end',
@@ -83,6 +85,7 @@ const pcaOption = computed<echarts.EChartsCoreOption>(() => {
     },
     yAxis: {
       name: 'PC2',
+      nameGap: 12,
       splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } },
       axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.35)' } },
     },
@@ -174,8 +177,10 @@ const clusterRadarOption = computed<echarts.EChartsCoreOption>(() => {
       textStyle: { fontSize: 11.5, color: '#475569' },
     },
     radar: {
-      radius: '62%',
-      center: ['50%', '46%'],
+      radius: '57%',
+      center: ['50%', '43%'],
+      axisName: { color: '#334155', fontSize: 12, fontWeight: 500 },
+      axisNameGap: 10,
       indicator: [
         { name: '月均工时', max: 250 },
         { name: '月均加班', max: 70 },
@@ -217,14 +222,16 @@ const otSatOption = computed<echarts.EChartsCoreOption>(() => {
     HIGH: [],
     MEDIUM: [],
     LOW: [],
+    UNSCORED: [],
   }
   for (const pt of points) {
-    const key = pt.risk_level ?? 'LOW'
-    if (!byLevel[key]) byLevel[key] = []
+    const key = pt.risk_level ?? 'UNSCORED'
     byLevel[key].push({ value: [pt.overtime_hours, pt.satisfaction_level], raw: pt })
   }
 
-  const labels: Record<string, string> = { HIGH: '高风险', MEDIUM: '中风险', LOW: '低风险' }
+  const labels = { HIGH: '高风险', MEDIUM: '中风险', LOW: '低风险', UNSCORED: '未评估' }
+  const levels = (['HIGH', 'MEDIUM', 'LOW', 'UNSCORED'] as const)
+    .filter((level) => level !== 'UNSCORED' || byLevel[level].length > 0)
 
   return {
     backgroundColor: 'transparent',
@@ -237,18 +244,18 @@ const otSatOption = computed<echarts.EChartsCoreOption>(() => {
         const p = params as { data?: { raw?: (typeof points)[number] } }
         const r = p.data?.raw
         if (!r) return ''
-        return `${r.name}<br/>加班：${r.overtime_hours} h<br/>满意度：${r.satisfaction_level.toFixed(3)}`
+        return `${encodeHTML(r.name)}<br/>加班：${r.overtime_hours} h<br/>满意度：${r.satisfaction_level.toFixed(3)}`
       },
     },
     legend: {
       top: 0,
-      left: 0,
+      right: 16,
       icon: 'circle',
       itemWidth: 9,
       itemHeight: 9,
       textStyle: { fontSize: 12, color: '#475569' },
     },
-    grid: { left: 48, right: 24, top: 38, bottom: 34 },
+    grid: { left: 48, right: 24, top: 54, bottom: 34 },
     xAxis: {
       name: '月均加班 (h)',
       nameLocation: 'middle',
@@ -257,11 +264,13 @@ const otSatOption = computed<echarts.EChartsCoreOption>(() => {
     },
     yAxis: {
       name: '满意度',
+      nameGap: 12,
+      axisLabel: { color: '#64748b' },
       min: 0,
       max: 1,
       splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } },
     },
-    series: (['HIGH', 'MEDIUM', 'LOW'] as const).map((lvl, idx) => ({
+    series: levels.map((lvl, idx) => ({
       name: labels[lvl],
       type: 'scatter',
       symbolSize: 7.5,
