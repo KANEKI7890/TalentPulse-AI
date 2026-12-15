@@ -4,18 +4,21 @@ services:
     container_name: talentpulse-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-TalentPulse123!}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
       MYSQL_DATABASE: ${MYSQL_DB:-talent_pulse}
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./backend/sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./backend/sql/init.sql:/opt/talentpulse/init.sql:ro
+      - ./backend/sql/docker-init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$${MYSQL_ROOT_PASSWORD}\""]
+      test:
+        - CMD-SHELL
+        - MYSQL_PWD="$${MYSQL_ROOT_PASSWORD}" mysql --protocol=tcp -h 127.0.0.1 -uroot --database="$${MYSQL_DATABASE}" -e 'SELECT 1 FROM ai_advice_log LIMIT 0'
       interval: 10s
       timeout: 5s
       retries: 10

@@ -317,7 +317,7 @@ def stream_advice(request: AdviceRequest) -> Iterator[str]:
     visible: list[str] = []
     tokens = 0
     fallback = not settings.DEEPSEEK_API_KEY.strip()
-    model, provider_options = _provider_model()
+    model = settings.DEEPSEEK_MODEL
 
     def chunk(content: str) -> str:
         visible.append(content)
@@ -330,8 +330,10 @@ def stream_advice(request: AdviceRequest) -> Iterator[str]:
         if not fallback:
             parts: list[str] = []
             try:
+                model, provider_options = _provider_model()
                 options = request.personal_options
                 incomplete = False
+                completed = False
                 with OpenAI(
                     api_key=settings.DEEPSEEK_API_KEY, base_url=settings.DEEPSEEK_BASE_URL,
                     timeout=30.0, max_retries=0,
@@ -344,10 +346,13 @@ def stream_advice(request: AdviceRequest) -> Iterator[str]:
                     for item in remote:
                         if item.usage is not None:
                             tokens = item.usage.total_tokens
+                            completed = True
                         if not item.choices:
                             continue
                         choice = item.choices[0]
-                        incomplete |= getattr(choice, "finish_reason", None) in {"length", "content_filter"}
+                        finish_reason = getattr(choice, "finish_reason", None)
+                        incomplete |= finish_reason in {"length", "content_filter"}
+                        completed |= finish_reason == "stop"
                         content = getattr(choice.delta, "content", None)
                         if not content:
                             continue
@@ -356,7 +361,7 @@ def stream_advice(request: AdviceRequest) -> Iterator[str]:
                             yield chunk(content)
 
                 answer = "".join(parts)
-                if incomplete or not answer.strip():
+                if incomplete or not completed or not answer.strip():
                     raise ValueError("Empty or incomplete model response")
                 if options is not None:
                     # Never stream arbitrary model text to an employee.

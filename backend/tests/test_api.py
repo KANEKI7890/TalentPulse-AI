@@ -3,6 +3,7 @@ import io
 import json
 from contextlib import contextmanager
 from datetime import datetime
+from secrets import token_urlsafe
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -20,6 +21,7 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import settings
 from app.core.database import Base, get_db
 from app.core.security import create_access_token
 from app.main import app
@@ -40,6 +42,7 @@ def sqlite_text(type_, compiler, **kwargs):
 
 @pytest.fixture
 def api(monkeypatch):
+    monkeypatch.setattr(settings, "JWT_SECRET_KEY", token_urlsafe(32))
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 
     @event.listens_for(engine, "connect")
@@ -294,6 +297,7 @@ def test_ml_training_activation_and_what_if(api, tmp_path, monkeypatch):
         assert db.scalar(select(func.count()).select_from(RiskPrediction)) == 1500
     with monkeypatch.context() as patch:
         patch.setattr(ml_engine, "ARTIFACT_DIR", tmp_path / "missing")
+        assert client.get("/api/health").json()["ml_model_ready"] is False
         assert client.post(f"/api/ml/runs/{best['id']}/activate", headers=admin).status_code == 503
     with monkeypatch.context() as patch:
         patch.setattr(ml_engine, "ARTIFACT_DIR", next(tmp_path.glob("*.joblib")))
@@ -336,13 +340,14 @@ def sse_frames(client, path, headers, payload=None):
 
 
 @contextmanager
-def fake_stream(parts, token_usage=39, *, interrupt=False):
+def fake_stream(parts, token_usage=39, *, interrupt=False, complete=True):
     def messages():
         for part in parts:
             yield SimpleNamespace(usage=None, choices=[SimpleNamespace(delta=SimpleNamespace(content=part))])
         if interrupt:
             raise httpx.RemoteProtocolError("stream closed by upstream")
-        yield SimpleNamespace(usage=SimpleNamespace(total_tokens=token_usage), choices=[])
+        if complete:
+            yield SimpleNamespace(usage=SimpleNamespace(total_tokens=token_usage), choices=[])
 
     yield messages()
 
@@ -400,6 +405,7 @@ def test_dashboard_and_retention_stream(api, tmp_path, monkeypatch):
         fake_stream(["## 1v1 沟通话术\n", "请一起核对下周任务优先级。"]),
         fake_stream(["一段完成的远端内容。"], interrupt=True),
         APIConnectionError(request=httpx.Request("POST", "https://example.test")),
+        fake_stream(["没有结束帧的远端内容。"], complete=False),
     ])
     response, done = sse_frames(client, "/api/ai/retention-plan/1", admin, {
         "what_if": {"salary_delta_pct": 15, "overtime_delta_hours": -25, "promotion_reset": True},
@@ -420,10 +426,13 @@ def test_dashboard_and_retention_stream(api, tmp_path, monkeypatch):
     assert interrupted_done["is_fallback"] and interrupted_done["log_id"] is not None
     offline, offline_done = sse_frames(client, "/api/ai/retention-plan/1", admin)
     assert "1v1 沟通话术" in offline and offline_done["is_fallback"] and offline_done["log_id"] is not None
+    truncated, truncated_done = sse_frames(client, "/api/ai/retention-plan/1", admin)
+    assert "没有结束帧的远端内容" in truncated and "30 天跟进清单" in truncated
+    assert truncated_done["is_fallback"] and truncated_done["log_id"] is not None
     monkeypatch.setattr(deepseek_service.settings, "DEEPSEEK_API_KEY", "")
     local, local_done = sse_frames(client, "/api/ai/retention-plan/1", admin)
     assert "EMP0001" in local and "1v1 沟通话术" in local and local_done["is_fallback"]
-    assert local_done["token_usage"] == 0 and completion.call_count == 3
+    assert local_done["token_usage"] == 0 and completion.call_count == 4
     with sessions() as db:
         logged = db.get(AiAdviceLog, done["log_id"])
         assert logged.response_markdown == response and logged.token_usage == 39
@@ -530,3 +539,13 @@ def test_auth_login_register_and_health(api):
     assert login_new.status_code == 200
     me_new = client.get("/api/auth/me", headers={"Authorization": f"Bearer {login_new.json()['access_token']}"})
     assert me_new.status_code == 200 and me_new.json()["employee"]["emp_no"] == "EMP0002"
+
+
+def test_auth_fails_closed_with_invalid_signing_configuration(api, monkeypatch):
+    client, admin, _, _ = api
+    for value in ("", "too-short", "replace_with_a_random_32_plus_char_secret_key"):
+        monkeypatch.setattr(settings, "JWT_SECRET_KEY", value)
+        assert client.get("/api/auth/me", headers=admin).status_code == 503
+        assert client.get("/api/health").status_code == 200
+    response = client.post("/api/auth/login", json={"username": "admin", "password": "Admin@123"})
+    assert response.status_code == 503 and "access_token" not in response.json()

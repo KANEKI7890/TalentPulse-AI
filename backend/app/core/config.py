@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     MYSQL_PASSWORD: str = ""
     MYSQL_DB: str = "talent_pulse"
 
-    JWT_SECRET_KEY: str = "dev-secret-change-in-env"
+    JWT_SECRET_KEY: str = ""
     JWT_EXPIRE_MINUTES: int = 720
 
     DEEPSEEK_API_KEY: str = ""

@@ -7,9 +7,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.entities import EmployeeProfile, MlModelRun
+from app.models.entities import EmployeeProfile
 from app.routers import ai, auth, dashboard, departments, employees, ml
 from app.schemas.dto import HealthResponse
+from app.services import dashboard_service, ml_engine
 
 
 app = FastAPI(
@@ -42,9 +43,7 @@ def health_check(
         db.execute(text("SELECT 1"))
 
         employee_count = db.scalar(select(func.count()).select_from(EmployeeProfile))
-        active_model_id = db.scalar(
-            select(MlModelRun.id).where(MlModelRun.is_active.is_(True)).limit(1)
-        )
+        active_run = dashboard_service.active_run(db)
     except SQLAlchemyError:
         db.rollback()
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -58,7 +57,7 @@ def health_check(
     return HealthResponse(
         status="ok",
         database="connected",
-        ml_model_ready=active_model_id is not None,
+        ml_model_ready=active_run is not None and ml_engine.model_bundle_available(active_run),
         employee_count=employee_count or 0,
     )
 

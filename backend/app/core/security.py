@@ -45,22 +45,33 @@ def _unauthorized() -> HTTPException:
     )
 
 
+def _signing_key() -> str:
+    secret = settings.JWT_SECRET_KEY
+    if len(secret.strip().encode("utf-8")) < 32 or secret.strip() == "replace_with_a_random_32_plus_char_secret_key":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="身份认证服务尚未配置有效的 JWT 密钥",
+        )
+    return secret
+
+
 def create_access_token(user_id: int) -> str:
     expires_at = datetime.now(timezone.utc) + timedelta(
         minutes=settings.JWT_EXPIRE_MINUTES
     )
     return jwt.encode(
         {"sub": str(user_id), "exp": expires_at},
-        settings.JWT_SECRET_KEY,
+        _signing_key(),
         algorithm=JWT_ALGORITHM,
     )
 
 
 def decode_access_token(token: str) -> int:
+    secret = _signing_key()
     try:
         payload = jwt.decode(
             token,
-            settings.JWT_SECRET_KEY,
+            secret,
             algorithms=[JWT_ALGORITHM],
             options={"require_sub": True, "require_exp": True},
         )

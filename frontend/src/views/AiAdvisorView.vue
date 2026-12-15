@@ -21,6 +21,7 @@ import {
   type AiRetentionWhatIf,
   type AiStreamDoneEvent,
 } from '@/api/ai'
+import { AI_CHAT_TEXT_LIMIT, prepareChatHistory } from '@/api/aiStream'
 import {
   getEmployeeDetailApi,
   listEmployeesApi,
@@ -136,14 +137,15 @@ async function generateDocument() {
   docMarkdown.value = ''
   docMeta.value = null
   docStreaming.value = true
-  docController = new AbortController()
+  const controller = new AbortController()
+  docController = controller
 
   const callbacks = {
     onChunk: (text: string) => {
-      docMarkdown.value += text
+      if (docController === controller) docMarkdown.value += text
     },
     onDone: (meta: AiStreamDoneEvent) => {
-      docMeta.value = meta
+      if (docController === controller) docMeta.value = meta
     },
   }
 
@@ -162,45 +164,50 @@ async function generateDocument() {
           notes: notes.value.trim() || null,
         },
         callbacks,
-        docController.signal,
+        controller.signal,
       )
     } else {
-      await streamGrowthAdviceApi(callbacks, docController.signal)
+      await streamGrowthAdviceApi(callbacks, controller.signal)
     }
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '生成失败')
+    if (docController === controller) ElMessage.error(err instanceof Error ? err.message : '生成失败')
   } finally {
-    docStreaming.value = false
-    docController = null
+    if (docController === controller) {
+      docStreaming.value = false
+      docController = null
+    }
   }
 }
 
 function stopDocStream() {
   docController?.abort()
+  docController = null
   docStreaming.value = false
 }
 
 async function copyMarkdown() {
   if (!docMarkdown.value.trim()) return
-  await navigator.clipboard.writeText(docMarkdown.value)
-  ElMessage.success('已复制 Markdown 正文到剪贴板')
+  try {
+    await navigator.clipboard.writeText(docMarkdown.value)
+    ElMessage.success('已复制 Markdown 正文到剪贴板')
+  } catch {
+    ElMessage.error('当前页面无法访问剪贴板，请手动复制正文')
+  }
 }
 
 async function sendChat(presetText?: string) {
   const question = (presetText ?? chatInput.value).trim()
   if (!question || chatStreaming.value) return
 
-  const historyPayload = chatMessages.value.map((m) => ({
-    role: m.role,
-    content: m.content,
-  }))
+  const historyPayload = prepareChatHistory(chatMessages.value.filter((message) => message.role === 'user' || message.meta))
   chatMessages.value.push({ role: 'user', content: question })
   if (!presetText) chatInput.value = ''
 
   chatMessages.value.push({ role: 'assistant', content: '' })
-  const assistantIndex = chatMessages.value.length - 1
+  const assistant = chatMessages.value[chatMessages.value.length - 1]
   chatStreaming.value = true
-  chatController = new AbortController()
+  const controller = new AbortController()
+  chatController = controller
 
   try {
     await streamAiChatApi(
@@ -211,27 +218,34 @@ async function sendChat(presetText?: string) {
       },
       {
         onChunk: (text) => {
-          chatMessages.value[assistantIndex].content += text
+          if (chatController === controller) assistant.content += text
         },
         onDone: (meta) => {
-          chatMessages.value[assistantIndex].meta = meta
+          if (chatController === controller) assistant.meta = meta
         },
       },
-      chatController.signal,
+      controller.signal,
     )
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '对话请求失败')
-    if (!chatMessages.value[assistantIndex].content) {
-      chatMessages.value[assistantIndex].content = '请求未完成，请重试。'
+    if (chatController === controller) {
+      ElMessage.error(err instanceof Error ? err.message : '对话请求失败')
+      if (!assistant.content) assistant.content = '请求未完成，请重试。'
     }
   } finally {
-    chatStreaming.value = false
-    chatController = null
+    if (chatController === controller) {
+      chatStreaming.value = false
+      chatController = null
+    }
   }
 }
 
 function stopChatStream() {
   chatController?.abort()
+  if (chatController) {
+    const lastMessage = chatMessages.value[chatMessages.value.length - 1]
+    if (lastMessage?.role === 'assistant' && !lastMessage.content) lastMessage.content = '已停止生成。'
+  }
+  chatController = null
   chatStreaming.value = false
 }
 
@@ -258,8 +272,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  docController?.abort()
-  chatController?.abort()
+  stopDocStream()
+  stopChatStream()
 })
 </script>
 
@@ -313,6 +327,7 @@ onBeforeUnmount(() => {
             </el-select>
             <el-input
               v-model="notes"
+              :maxlength="AI_CHAT_TEXT_LIMIT"
               placeholder="可选：补充主管面谈背景备注（如近期项目压力、调岗意向）"
               clearable
               style="flex: 1; min-width: 240px"
@@ -455,6 +470,7 @@ onBeforeUnmount(() => {
           <div class="chat-input-bar">
             <el-input
               v-model="chatInput"
+              :maxlength="AI_CHAT_TEXT_LIMIT"
               placeholder="输入问题，按 Enter 发送..."
               :disabled="chatStreaming"
               @keyup.enter="sendChat()"

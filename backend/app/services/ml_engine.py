@@ -250,19 +250,30 @@ def _save_bundle(run: MlModelRun, bundle: ModelBundle) -> None:
         raise HTTPException(status_code=503, detail="模型文件写入失败，模型未激活") from exc
 
 
-def _load_bundle(run: MlModelRun) -> ModelBundle:
+def _bundle_path(run: MlModelRun) -> Path:
     relative_path = Path(run.model_path)
     expected_name = f"{run.run_tag}_{run.algorithm_name}.joblib"
+    if relative_path.parts != ("ml_artifacts", expected_name):
+        raise ValueError("Unexpected bundle path")
+    root = ARTIFACT_DIR.resolve(strict=True)
+    path = (root / expected_name).resolve(strict=True)
+    if path.parent != root or path.name != expected_name or not path.is_file() or path.stat().st_size == 0:
+        raise ValueError("Missing or invalid bundle file")
+    return path
+
+
+def model_bundle_available(run: MlModelRun) -> bool:
     try:
-        path = (ARTIFACT_DIR / relative_path.name).resolve(strict=True)
-        if (
-            relative_path.parts != ("ml_artifacts", expected_name)
-            or path.parent != ARTIFACT_DIR.resolve()
-            or path.name != expected_name
-        ):
-            raise ValueError("Unexpected bundle path")
+        _bundle_path(run)
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return True
+
+
+def _load_bundle(run: MlModelRun) -> ModelBundle:
+    try:
         # joblib deserializes pickle data. Only server-generated local bundles are read here.
-        bundle = joblib.load(path)
+        bundle = joblib.load(_bundle_path(run))
         if not isinstance(bundle, dict) or not ModelBundle.__required_keys__ <= bundle.keys():
             raise ValueError("Incomplete model bundle")
         if bundle["bundle_version"] != BUNDLE_VERSION:

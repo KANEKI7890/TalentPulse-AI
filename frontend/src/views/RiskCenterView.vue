@@ -42,8 +42,19 @@ const whatIf = reactive({
 })
 
 let simTimer: number | null = null
+let rosterRequest = 0
+let detailRequest = 0
+let simulationRequest = 0
+
+function clearSimulationTimer() {
+  if (simTimer !== null) {
+    window.clearTimeout(simTimer)
+    simTimer = null
+  }
+}
 
 async function loadRoster() {
+  const request = ++rosterRequest
   rosterLoading.value = true
   try {
     const res = await listEmployeesApi({
@@ -52,54 +63,69 @@ async function loadRoster() {
       page: 1,
       page_size: 100,
     })
-    roster.value = res.items
+    if (request === rosterRequest) roster.value = res.items
+  } catch {
+    // The shared request handler displays the error.
   } finally {
-    rosterLoading.value = false
+    if (request === rosterRequest) rosterLoading.value = false
   }
 }
 
 async function selectEmployeeById(empId: number) {
+  const request = ++detailRequest
+  simulationRequest++
+  clearSimulationTimer()
   detailLoading.value = true
+  simLoading.value = false
+  selectedEmployee.value = null
+  prediction.value = null
+  simResult.value = null
   try {
-    const [emp, pred] = await Promise.all([
-      getEmployeeDetailApi(empId),
-      predictEmployeeApi(empId),
-    ])
+    const emp = await getEmployeeDetailApi(empId)
+    if (request !== detailRequest) return
     selectedEmployee.value = emp
+    const pred = await predictEmployeeApi(empId)
+    if (request !== detailRequest) return
     prediction.value = pred
     await runSimulation()
   } catch {
-    prediction.value = null
+    // Keep the profile visible when no model is ready or prediction fails.
   } finally {
-    detailLoading.value = false
+    if (request === detailRequest) detailLoading.value = false
   }
 }
 
 async function runSimulation() {
-  if (!selectedEmployee.value) return
+  const employeeId = selectedEmployee.value?.id
+  if (employeeId === undefined || !prediction.value) return
+  clearSimulationTimer()
+  const request = ++simulationRequest
   simLoading.value = true
   try {
-    simResult.value = await simulateWhatIfApi({
-      employee_id: selectedEmployee.value.id,
+    const result = await simulateWhatIfApi({
+      employee_id: employeeId,
       salary_delta_pct: whatIf.salary_delta_pct,
       overtime_delta_hours: whatIf.overtime_delta_hours,
       project_delta: whatIf.project_delta,
       promotion_reset: whatIf.promotion_reset,
       satisfaction_boost: whatIf.satisfaction_boost,
     })
+    if (request === simulationRequest) simResult.value = result
   } catch {
-    simResult.value = null
+    if (request === simulationRequest) simResult.value = null
   } finally {
-    simLoading.value = false
+    if (request === simulationRequest) simLoading.value = false
   }
 }
 
 function scheduleSimulation() {
-  if (simTimer !== null) {
-    window.clearTimeout(simTimer)
-  }
+  simulationRequest++
+  clearSimulationTimer()
+  simResult.value = null
+  if (!prediction.value) return
+  simLoading.value = true
   simTimer = window.setTimeout(() => {
-    runSimulation()
+    void runSimulation()
   }, 180)
 }
 
@@ -129,7 +155,6 @@ function applyPreset(preset: 'rest' | 'raise' | 'full' | 'reset') {
     whatIf.promotion_reset = false
     whatIf.satisfaction_boost = 0
   }
-  runSimulation()
 }
 
 function goAiWithScenario() {
@@ -290,9 +315,10 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  if (simTimer !== null) {
-    window.clearTimeout(simTimer)
-  }
+  rosterRequest++
+  detailRequest++
+  simulationRequest++
+  clearSimulationTimer()
 })
 </script>
 
