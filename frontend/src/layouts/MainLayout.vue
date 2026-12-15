@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   ChatDotRound,
   Cpu,
   DataAnalysis,
+  Expand,
+  Fold,
   SwitchButton,
   User,
   UserFilled,
@@ -16,6 +18,7 @@ import { useAuthStore } from '@/stores/auth'
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const collapsed = ref(false)
 
 interface NavItem {
   path: string
@@ -30,7 +33,7 @@ const allNavItems: NavItem[] = [
   { path: '/risk-center', label: '离职预警与仿真', icon: WarningFilled, adminOnly: true },
   { path: '/model-lab', label: 'ML 模型实验室', icon: Cpu, adminOnly: true },
   { path: '/my-portal', label: '个人效能工作台', icon: User },
-  { path: '/ai-advisor', label: 'DeepSeek AI 顾问', icon: ChatDotRound },
+  { path: '/ai-advisor', label: 'DeepSeek 顾问', icon: ChatDotRound },
 ]
 
 const visibleMenus = computed(() =>
@@ -42,9 +45,16 @@ const pageTitle = computed(() => (route.meta.title as string) || '工作台')
 
 const displayName = computed(() => {
   if (authStore.user?.employee?.name) {
-    return `${authStore.user.employee.name} (${authStore.user.username})`
+    return `${authStore.user.employee.name}`
   }
   return authStore.user?.username || '未登录'
+})
+
+const userSubTag = computed(() => {
+  if (authStore.user?.employee?.emp_no) {
+    return authStore.user.employee.emp_no
+  }
+  return authStore.isAdmin ? 'ADMIN' : 'EMPLOYEE'
 })
 
 function handleLogout() {
@@ -56,61 +66,86 @@ function handleLogout() {
 
 <template>
   <el-container class="layout-shell">
-    <el-aside width="236px" class="sidebar">
-      <div class="brand">
-        <div class="brand-badge">TP</div>
-        <div>
-          <div class="brand-title">TalentPulse AI</div>
-          <div class="brand-sub">研发人才画像与预警</div>
+    <el-aside :width="collapsed ? '68px' : '228px'" class="sidebar">
+      <div class="brand" :class="{ 'is-collapsed': collapsed }">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M3 12h4.2l2.3-6.5 4.2 13 2.5-6.5H21"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
+        <div v-if="!collapsed" class="brand-copy">
+          <div class="brand-title">TalentPulse</div>
+          <div class="brand-sub">研发人才决策台</div>
         </div>
       </div>
 
-      <el-menu
-        :default-active="activeMenu"
-        router
-        background-color="#0f172a"
-        text-color="#cbd5e1"
-        active-text-color="#ffffff"
-        class="sidebar-menu"
-      >
-        <el-menu-item
+      <nav class="nav-rail" aria-label="主导航">
+        <router-link
           v-for="item in visibleMenus"
           :key="item.path"
-          :index="item.path"
+          :to="item.path"
+          class="nav-item"
+          :class="{ 'is-active': activeMenu === item.path, 'is-collapsed': collapsed }"
+          :title="collapsed ? item.label : undefined"
         >
-          <el-icon><component :is="item.icon" /></el-icon>
-          <span>{{ item.label }}</span>
-        </el-menu-item>
-      </el-menu>
+          <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
+          <span v-if="!collapsed" class="nav-label">{{ item.label }}</span>
+          <span v-if="!collapsed && activeMenu === item.path" class="active-dot" />
+        </router-link>
+      </nav>
 
-      <div class="sidebar-footer">
-        <el-tag size="small" :type="authStore.isAdmin ? 'warning' : 'success'" effect="dark">
-          {{ authStore.isAdmin ? 'HR / 研发主管视角' : '研发员工视角' }}
-        </el-tag>
+      <div class="sidebar-footer" :class="{ 'is-collapsed': collapsed }">
+        <div v-if="!collapsed" class="role-strip">
+          <span class="role-dot" :class="authStore.isAdmin ? 'is-admin' : 'is-emp'" />
+          <span class="role-text">
+            {{ authStore.isAdmin ? 'HR / 研发主管视角' : '研发员工视角' }}
+          </span>
+        </div>
+        <button
+          type="button"
+          class="collapse-btn"
+          :title="collapsed ? '展开侧栏' : '收起侧栏'"
+          @click="collapsed = !collapsed"
+        >
+          <el-icon><component :is="collapsed ? Expand : Fold" /></el-icon>
+        </button>
       </div>
     </el-aside>
 
-    <el-container>
+    <el-container class="workspace-col">
       <el-header class="topbar">
         <div class="topbar-left">
-          <span class="topbar-title">{{ pageTitle }}</span>
+          <h1 class="topbar-title">{{ pageTitle }}</h1>
         </div>
         <div class="topbar-right">
-          <span class="user-name">{{ displayName }}</span>
+          <div class="identity-pill">
+            <span class="identity-name">{{ displayName }}</span>
+            <span class="identity-code tp-mono">{{ userSubTag }}</span>
+          </div>
           <el-button
-            type="danger"
-            plain
             size="small"
+            plain
             :icon="SwitchButton"
+            class="logout-btn"
             @click="handleLogout"
           >
-            退出登录
+            退出
           </el-button>
         </div>
       </el-header>
 
       <el-main class="main-content">
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <Transition name="tp-fade" mode="out-in">
+            <component :is="Component" />
+          </Transition>
+        </router-view>
       </el-main>
     </el-container>
   </el-container>
@@ -119,101 +154,236 @@ function handleLogout() {
 <style scoped>
 .layout-shell {
   height: 100vh;
+  overflow: hidden;
 }
 
 .sidebar {
   background-color: var(--tp-sidebar-bg);
-  color: #f8fafc;
+  color: #f4f4f5;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #1e293b;
+  border-right: 1px solid var(--tp-sidebar-border);
+  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
 }
 
 .brand {
+  height: 58px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 20px 18px;
-  border-bottom: 1px solid #1e293b;
+  gap: 11px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--tp-sidebar-border);
+  flex-shrink: 0;
 }
 
-.brand-badge {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #2563eb, #06b6d4);
+.brand.is-collapsed {
+  justify-content: center;
+  padding: 0;
+}
+
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--tp-primary);
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 14px;
-  color: #ffffff;
+  flex-shrink: 0;
 }
 
 .brand-title {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.3px;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+  line-height: 1.2;
 }
 
 .brand-sub {
   font-size: 11px;
-  color: #94a3b8;
+  color: #71717a;
   margin-top: 2px;
 }
 
-.sidebar-menu {
-  border-right: none;
+.nav-rail {
   flex: 1;
-  padding-top: 10px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
 }
 
-.sidebar-menu :deep(.el-menu-item.is-active) {
-  background-color: #2563eb !important;
-  border-radius: 8px;
-  margin: 4px 10px;
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 39px;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: var(--tp-sidebar-text);
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 500;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
-.sidebar-menu :deep(.el-menu-item) {
-  margin: 4px 10px;
-  border-radius: 8px;
-  height: 44px;
+.nav-item.is-collapsed {
+  justify-content: center;
+  padding: 0;
+}
+
+.nav-item:hover {
+  background-color: #1c1e24;
+  color: #e4e4e7;
+}
+
+.nav-item.is-active {
+  background-color: var(--tp-sidebar-active);
+  color: var(--tp-sidebar-text-active);
+}
+
+.nav-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.nav-label {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.active-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b82f6;
+  flex-shrink: 0;
 }
 
 .sidebar-footer {
-  padding: 16px 18px;
-  border-top: 1px solid #1e293b;
+  height: 52px;
+  padding: 0 14px;
+  border-top: 1px solid var(--tp-sidebar-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebar-footer.is-collapsed {
+  justify-content: center;
+  padding: 0;
+}
+
+.role-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: #a1a1aa;
+  min-width: 0;
+}
+
+.role-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.role-dot.is-admin {
+  background: #f59e0b;
+}
+.role-dot.is-emp {
+  background: #10b981;
+}
+
+.role-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.collapse-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #2b2d35;
+  background: transparent;
+  color: #a1a1aa;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.collapse-btn:hover {
+  background: #22242a;
+  color: #f4f4f5;
+}
+
+.workspace-col {
+  min-width: 0;
+  background-color: var(--tp-bg);
 }
 
 .topbar {
-  height: 60px;
-  background-color: #ffffff;
+  height: 58px;
+  background-color: var(--tp-surface);
   border-bottom: 1px solid var(--tp-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 24px;
+  flex-shrink: 0;
 }
 
 .topbar-title {
-  font-size: 17px;
-  font-weight: 600;
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 650;
+  color: var(--tp-text-main);
+  letter-spacing: -0.015em;
 }
 
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
-.user-name {
-  font-size: 14px;
-  color: var(--tp-text-secondary);
+.identity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: var(--tp-bg);
+  border: 1px solid var(--tp-border);
+}
+
+.identity-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tp-text-main);
+}
+
+.identity-code {
+  font-size: 11px;
+  color: var(--tp-text-muted);
+  padding-left: 8px;
+  border-left: 1px solid var(--tp-border);
 }
 
 .main-content {
-  background-color: var(--tp-bg);
-  padding: 22px;
+  padding: 20px 24px 28px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 </style>
