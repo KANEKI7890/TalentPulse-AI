@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import type * as echarts from 'echarts'
 import { ChatDotRound, Refresh } from '@element-plus/icons-vue'
 import EChartBox from '@/components/EChartBox.vue'
+import LiquidGlass from '@/components/LiquidGlass.vue'
 import { fetchPersonalDashboardApi, type DashboardPersonalOut } from '@/api/dashboard'
 
 const router = useRouter()
@@ -27,10 +28,14 @@ const radarOption = computed<echarts.EChartsCoreOption>(() => {
     max > 0 ? Number(((val / max) * 100).toFixed(1)) : 0
 
   return {
+    backgroundColor: 'transparent',
     tooltip: {
       trigger: 'item',
+      backgroundColor: 'rgba(11, 13, 18, 0.92)',
+      borderWidth: 0,
+      textStyle: { color: '#f8fafc', fontSize: 12 },
       formatter: (params: unknown) => {
-        const p = params as { seriesIndex?: number; name?: string }
+        const p = params as { name?: string }
         const isPersonal = p.name === '个人指标'
         return [
           `<strong>${p.name || ''}</strong>`,
@@ -42,14 +47,20 @@ const radarOption = computed<echarts.EChartsCoreOption>(() => {
         ].join('<br/>')
       },
     },
-    legend: { bottom: 0, icon: 'circle', itemWidth: 9, itemHeight: 9 },
+    legend: {
+      bottom: 0,
+      icon: 'circle',
+      itemWidth: 9,
+      itemHeight: 9,
+      textStyle: { color: '#475569' },
+    },
     radar: {
       radius: '64%',
       center: ['50%', '46%'],
       indicator: metrics.map((m) => ({ name: m.label, max: 100 })),
-      splitArea: { areaStyle: { color: ['#faf9f6', '#ffffff'] } },
-      axisLine: { lineStyle: { color: '#e6e4dd' } },
-      splitLine: { lineStyle: { color: '#e6e4dd' } },
+      splitArea: { areaStyle: { color: ['rgba(240, 249, 255, 0.45)', 'rgba(255, 255, 255, 0.6)'] } },
+      axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.28)' } },
+      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.22)' } },
     },
     series: [
       {
@@ -58,18 +69,18 @@ const radarOption = computed<echarts.EChartsCoreOption>(() => {
           {
             name: '个人指标',
             value: metrics.map((m) => normalize(m.personal_value, m.max_value)),
-            lineStyle: { width: 2.2, color: '#1d4ed8' },
-            itemStyle: { color: '#1d4ed8' },
-            areaStyle: { color: 'rgba(29, 78, 216, 0.14)' },
+            lineStyle: { width: 2.4, color: '#0284c7' },
+            itemStyle: { color: '#0284c7' },
+            areaStyle: { color: 'rgba(2, 132, 199, 0.16)' },
           },
           {
             name: '部门在职均值',
             value: metrics.map((m) =>
               m.department_average !== null ? normalize(m.department_average, m.max_value) : 0,
             ),
-            lineStyle: { width: 2, type: 'dashed', color: '#0d9488' },
-            itemStyle: { color: '#0d9488' },
-            areaStyle: { color: 'rgba(13, 148, 136, 0.08)' },
+            lineStyle: { width: 2, type: 'dashed', color: '#15803d' },
+            itemStyle: { color: '#15803d' },
+            areaStyle: { color: 'rgba(21, 128, 61, 0.08)' },
           },
         ],
       },
@@ -82,83 +93,93 @@ onMounted(loadPersonal)
 
 <template>
   <div v-loading="loading" class="portal-wrap">
-    <div v-if="data" class="portal-header tp-panel">
-      <div class="identity-block">
-        <div class="emp-title">
-          <span class="emp-name">{{ data.employee.name }}</span>
-          <span class="emp-code tp-mono">{{ data.employee.emp_no }}</span>
-          <el-tag size="small" effect="plain">{{ data.employee.job_level }}</el-tag>
+    <LiquidGlass
+      v-if="data"
+      :radius="28"
+      :bevel-depth="15"
+      :scale="32"
+      :aberration="2"
+      :frost="12"
+      :tint="0.56"
+    >
+      <div class="portal-hero">
+        <div>
+          <div class="emp-title">
+            <h1 class="emp-name">{{ data.employee.name }}</h1>
+            <span class="emp-code tp-mono">{{ data.employee.emp_no }}</span>
+            <span class="level-pill tp-mono">{{ data.employee.job_level }}</span>
+          </div>
+          <div class="emp-meta">
+            {{ data.dept_name }} · {{ data.employee.job_title }}
+          </div>
         </div>
-        <div class="emp-meta">
-          {{ data.dept_name }} · {{ data.employee.job_title }}
+
+        <div class="status-actions">
+          <span class="status-pill">{{ data.status_hint }}</span>
+          <el-button size="small" :icon="Refresh" @click="loadPersonal">刷新</el-button>
+          <el-button
+            size="small"
+            type="primary"
+            :icon="ChatDotRound"
+            @click="router.push('/ai-advisor')"
+          >
+            获取 AI 成长建议
+          </el-button>
         </div>
       </div>
+    </LiquidGlass>
 
-      <div class="status-actions">
-        <span class="status-pill">{{ data.status_hint }}</span>
-        <el-button size="small" :icon="Refresh" @click="loadPersonal">刷新</el-button>
-        <el-button
-          size="small"
-          type="primary"
-          :icon="ChatDotRound"
-          @click="router.push('/ai-advisor')"
-        >
-          获取 AI 成长建议
-        </el-button>
-      </div>
-    </div>
-
-    <div v-if="data" class="privacy-note">
-      已启用 RBAC 隐私边界：个人工作台仅展示本人工作效能指标与所在部门脱敏均值对照，不包含任何组织管理预测或离职评估标签。
+    <div v-if="data" class="privacy-pill">
+      <span class="privacy-dot" />
+      <span>
+        RBAC 隐私保护已激活：个人工作台仅展示本人工作效能指标与部门脱敏基线，不展示任何管理预测或离职评估标签。
+      </span>
     </div>
 
     <div v-if="data" class="portal-grid">
-      <section class="tp-panel">
-        <div class="tp-panel-header">
+      <section class="cirrus-sheet">
+        <div class="cirrus-sheet-header">
           <div>
-            <h2 class="tp-panel-title">个人效能与部门基线七维雷达</h2>
-            <div class="tp-panel-sub">已按各维度参考上限归一化为 0–100 刻度（悬停查看原始数值）</div>
+            <h2 class="cirrus-sheet-title">个人效能与部门基线七维雷达</h2>
+            <div class="cirrus-sheet-sub">各维度已按参考上限归一化为 0–100 刻度（悬停查看原始数值）</div>
           </div>
         </div>
-        <div class="tp-panel-body">
+        <div class="cirrus-sheet-body">
           <EChartBox :option="radarOption" height="360px" />
         </div>
       </section>
 
-      <section class="tp-panel">
-        <div class="tp-panel-header">
+      <section class="cirrus-sheet" style="overflow: hidden">
+        <div class="cirrus-sheet-header">
           <div>
-            <h2 class="tp-panel-title">维度明细对照</h2>
-            <div class="tp-panel-sub">部门在职样本不足 3 人时自动隐藏均值以保护同事隐私</div>
+            <h2 class="cirrus-sheet-title">维度明细对照</h2>
+            <div class="cirrus-sheet-sub">部门在职样本不足 3 人时自动隐藏均值以保护隐私</div>
           </div>
         </div>
-        <div class="tp-panel-body" style="padding: 0">
-          <el-table :data="data.radar_metrics" style="width: 100%">
-            <el-table-column prop="label" label="效能维度" />
-            <el-table-column label="个人当前值" align="right">
-              <template #default="{ row }">
-                <strong class="tp-num">{{ row.personal_value }}</strong>
+        <el-table :data="data.radar_metrics" style="width: 100%">
+          <el-table-column prop="label" label="效能维度" />
+          <el-table-column label="个人当前值" align="right">
+            <template #default="{ row }">
+              <strong class="tp-num">{{ row.personal_value }}</strong>
+              <span class="unit">{{ row.unit }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="部门均值" align="right">
+            <template #default="{ row }">
+              <template v-if="row.department_average !== null">
+                <span class="tp-num">{{ row.department_average }}</span>
                 <span class="unit">{{ row.unit }}</span>
               </template>
-            </el-table-column>
-            <el-table-column label="部门均值" align="right">
-              <template #default="{ row }">
-                <template v-if="row.department_average !== null">
-                  <span class="tp-num">{{ row.department_average }}</span>
-                  <span class="unit">{{ row.unit }}</span>
-                </template>
-                <span v-else style="color: var(--tp-text-muted)">—</span>
-              </template>
-            </el-table-column>
-          </el-table>
-        </div>
+              <span v-else style="color: var(--cirrus-ink-muted)">—</span>
+            </template>
+          </el-table-column>
+        </el-table>
       </section>
     </div>
 
-    <el-empty
-      v-else-if="!loading"
-      description="当前账号未绑定员工档案，请用绑定了工号的员工账号查看个人工作台"
-    />
+    <div v-else-if="!loading" class="cirrus-sheet" style="padding: 36px">
+      <el-empty description="当前账号未绑定员工档案，请使用绑定了工号的员工账号查看个人工作台" />
+    </div>
   </div>
 </template>
 
@@ -169,8 +190,8 @@ onMounted(loadPersonal)
   gap: 16px;
 }
 
-.portal-header {
-  padding: 18px 22px;
+.portal-hero {
+  padding: 22px 26px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -185,19 +206,29 @@ onMounted(loadPersonal)
 }
 
 .emp-name {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  color: var(--cirrus-obsidian);
 }
 
 .emp-code {
-  font-size: 12.5px;
-  color: var(--tp-text-muted);
+  font-size: 13px;
+  color: var(--cirrus-sky);
+}
+
+.level-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--cirrus-hairline);
 }
 
 .emp-meta {
-  font-size: 13px;
-  color: var(--tp-text-secondary);
+  font-size: 13.5px;
+  color: var(--cirrus-ink-secondary);
   margin-top: 4px;
 }
 
@@ -209,33 +240,45 @@ onMounted(loadPersonal)
 }
 
 .status-pill {
-  padding: 5px 12px;
+  padding: 6px 14px;
   border-radius: 999px;
   font-size: 12.5px;
   font-weight: 500;
-  background: var(--tp-primary-soft);
-  color: var(--tp-primary);
-  border: 1px solid #bfdbfe;
+  background: var(--cirrus-sky-soft);
+  color: #0369a1;
+  border: 1px solid var(--cirrus-sky-border);
 }
 
-.privacy-note {
-  padding: 10px 14px;
-  border-radius: 8px;
-  background: var(--tp-risk-low-bg);
-  border: 1px solid var(--tp-risk-low-border);
-  color: #065f46;
+.privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(220, 252, 231, 0.72);
+  border: 1px solid var(--cirrus-meadow-border);
+  color: #166534;
   font-size: 12.5px;
+  align-self: flex-start;
+}
+
+.privacy-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cirrus-meadow);
+  flex-shrink: 0;
 }
 
 .portal-grid {
   display: grid;
   grid-template-columns: 1.1fr 0.9fr;
-  gap: 16px;
+  gap: 18px;
 }
 
 .unit {
   font-size: 11.5px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-ink-muted);
   margin-left: 3px;
 }
 

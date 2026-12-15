@@ -5,6 +5,7 @@ import type * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { ChatDotRound, Refresh, Search } from '@element-plus/icons-vue'
 import EChartBox from '@/components/EChartBox.vue'
+import LiquidGlass from '@/components/LiquidGlass.vue'
 import {
   getEmployeeDetailApi,
   listEmployeesApi,
@@ -162,43 +163,51 @@ const simChartOption = computed<echarts.EChartsCoreOption>(() => {
   const before = res ? Number((res.original_probability * 100).toFixed(1)) : 0
   const after = res ? Number((res.adjusted_probability * 100).toFixed(1)) : 0
   const colorMap: Record<RiskLevel, string> = {
-    HIGH: '#dc2626',
-    MEDIUM: '#d97706',
-    LOW: '#059669',
+    HIGH: '#e11d48',
+    MEDIUM: '#f97316',
+    LOW: '#22c55e',
   }
   return {
-    tooltip: { trigger: 'axis', valueFormatter: (v: unknown) => `${v}%` },
-    grid: { left: 16, right: 24, top: 24, bottom: 20, containLabel: true },
+    backgroundColor: 'transparent',
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(11, 13, 18, 0.92)',
+      borderWidth: 0,
+      textStyle: { color: '#f8fafc', fontSize: 12 },
+      valueFormatter: (v: unknown) => `${v}%`,
+    },
+    grid: { left: 16, right: 20, top: 28, bottom: 20, containLabel: true },
     xAxis: {
       type: 'category',
-      data: ['当前原始风险', '策略干预后风险'],
-      axisLine: { lineStyle: { color: '#d4d1c7' } },
+      data: ['原始离职风险', '干预后风险'],
+      axisLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.3)' } },
+      axisLabel: { color: '#334155', fontSize: 12 },
     },
     yAxis: {
       type: 'value',
       min: 0,
       max: 100,
-      axisLabel: { formatter: '{value}%' },
-      splitLine: { lineStyle: { color: '#f0eee8' } },
+      axisLabel: { formatter: '{value}%', color: '#64748b' },
+      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } },
     },
     series: [
       {
         type: 'bar',
-        barMaxWidth: 52,
-        label: { show: true, position: 'top', formatter: '{c}%', fontWeight: 700 },
+        barMaxWidth: 54,
+        label: { show: true, position: 'top', formatter: '{c}%', fontWeight: 600, color: '#0b0d12' },
         data: [
           {
             value: before,
             itemStyle: {
               color: res ? colorMap[res.original_risk_level] : '#94a3b8',
-              borderRadius: [6, 6, 0, 0],
+              borderRadius: [14, 14, 4, 4],
             },
           },
           {
             value: after,
             itemStyle: {
               color: res ? colorMap[res.adjusted_risk_level] : '#94a3b8',
-              borderRadius: [6, 6, 0, 0],
+              borderRadius: [14, 14, 4, 4],
             },
           },
         ],
@@ -210,27 +219,44 @@ const simChartOption = computed<echarts.EChartsCoreOption>(() => {
 const factorsOption = computed<echarts.EChartsCoreOption>(() => {
   const factors = [...(prediction.value?.top_factors ?? [])].reverse()
   return {
+    backgroundColor: 'transparent',
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
+      backgroundColor: 'rgba(11, 13, 18, 0.92)',
+      borderWidth: 0,
+      textStyle: { color: '#f8fafc', fontSize: 12 },
       valueFormatter: (v: unknown) => `${(Number(v) * 100).toFixed(1)}%`,
     },
     grid: { left: 10, right: 28, top: 10, bottom: 16, containLabel: true },
     xAxis: {
       type: 'value',
-      axisLabel: { formatter: (v: number) => `${(v * 100).toFixed(0)}%` },
-      splitLine: { lineStyle: { color: '#f0eee8' } },
+      axisLabel: { formatter: (v: number) => `${(v * 100).toFixed(0)}%`, color: '#64748b' },
+      splitLine: { lineStyle: { color: 'rgba(148, 163, 184, 0.16)' } },
     },
     yAxis: {
       type: 'category',
       data: factors.map((f) => f.label),
-      axisLabel: { fontSize: 12 },
+      axisLabel: { fontSize: 12, color: '#334155' },
     },
     series: [
       {
         type: 'bar',
         barMaxWidth: 18,
-        itemStyle: { color: '#dc2626', borderRadius: [0, 4, 4, 0] },
+        itemStyle: {
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 1,
+            y2: 0,
+            colorStops: [
+              { offset: 0, color: '#fb923c' },
+              { offset: 1, color: '#e11d48' },
+            ],
+          },
+          borderRadius: [0, 999, 999, 0],
+        },
         data: factors.map((f) => Number(f.impact.toFixed(4))),
       },
     ],
@@ -272,7 +298,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="risk-workbench">
-    <aside class="roster-rail tp-panel">
+    <aside class="roster-rail cirrus-sheet">
       <div class="rail-top">
         <el-segmented
           v-model="filterRisk"
@@ -328,26 +354,26 @@ onBeforeUnmount(() => {
 
     <main v-loading="detailLoading" class="studio-main">
       <template v-if="selectedEmployee">
-        <section class="tp-panel">
-          <div class="tp-panel-header">
+        <section class="cirrus-sheet">
+          <div class="cirrus-sheet-header">
             <div>
               <div class="emp-headline">
-                <span class="emp-big-name">{{ selectedEmployee.name }}</span>
+                <h1 class="emp-big-name">{{ selectedEmployee.name }}</h1>
                 <span class="tp-mono emp-code">{{ selectedEmployee.emp_no }}</span>
-                <el-tag size="small" effect="plain">{{ selectedEmployee.job_level }}</el-tag>
+                <span class="level-chip tp-mono">{{ selectedEmployee.job_level }}</span>
                 <span v-if="prediction" class="cluster-chip">{{ prediction.cluster_label }}</span>
               </div>
-              <div class="tp-panel-sub">
+              <div class="cirrus-sheet-sub">
                 {{ selectedEmployee.dept_name }} · {{ selectedEmployee.job_title }} · 司龄
                 {{ selectedEmployee.tenure_years }} 年
               </div>
             </div>
-            <div style="display: flex; gap: 8px">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
               <el-button size="small" :icon="Refresh" @click="selectEmployeeById(selectedEmployee.id)">
                 重算归因
               </el-button>
               <el-button type="primary" size="small" :icon="ChatDotRound" @click="goAiWithScenario">
-                带仿真参数生成 DeepSeek 方案
+                携带参数生成 DeepSeek 方案
               </el-button>
             </div>
           </div>
@@ -378,133 +404,146 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <el-alert
-          v-if="!prediction"
-          type="warning"
-          :closable="false"
-          show-icon
-          title="尚未训练或激活机器学习模型，无法执行实时归因与 What-If 仿真"
-        >
-          <el-button type="primary" size="small" @click="router.push('/model-lab')">
-            前往 ML 模型实验室训练
+        <div v-if="!prediction" class="cirrus-sheet" style="padding: 20px 24px">
+          <span>尚未训练或激活机器学习模型，无法执行实时归因与 What-If 仿真。</span>
+          <el-button
+            type="primary"
+            size="small"
+            style="margin-left: 12px"
+            @click="router.push('/model-lab')"
+          >
+            前往 ML 实验室
           </el-button>
-        </el-alert>
+        </div>
 
         <template v-else>
-          <div class="studio-grid">
-            <section class="tp-panel">
-              <div class="tp-panel-header">
+          <LiquidGlass
+            :radius="28"
+            :bevel-depth="16"
+            :scale="32"
+            :aberration="2"
+            :frost="14"
+            :tint="0.55"
+          >
+            <div class="whatif-console">
+              <div class="console-header">
                 <div>
-                  <h2 class="tp-panel-title">What-If 留人策略仿真沙盘</h2>
-                  <div class="tp-panel-sub">拖动滑块或点击预设策略，实时调用模型推演风险变化</div>
+                  <h2 class="cirrus-sheet-title">What-If 留人策略仿真沙盘</h2>
+                  <div class="cirrus-sheet-sub">
+                    拖动滑块或选择策略胶囊，实时调用 ML 模型推演干预前后概率变化
+                  </div>
                 </div>
                 <div class="preset-row">
-                  <el-button size="small" plain @click="applyPreset('rest')">减负调休</el-button>
-                  <el-button size="small" plain @click="applyPreset('raise')">加薪晋升</el-button>
-                  <el-button size="small" plain type="primary" @click="applyPreset('full')">
+                  <el-button size="small" @click="applyPreset('rest')">减负调休</el-button>
+                  <el-button size="small" @click="applyPreset('raise')">加薪晋升</el-button>
+                  <el-button size="small" type="primary" @click="applyPreset('full')">
                     综合强留
                   </el-button>
                   <el-button size="small" text @click="applyPreset('reset')">重置</el-button>
                 </div>
               </div>
 
-              <div class="tp-panel-body sliders-box">
-                <div class="slider-item">
-                  <div class="slider-head">
-                    <span>调薪幅度</span>
-                    <strong class="tp-mono">{{ whatIf.salary_delta_pct >= 0 ? '+' : '' }}{{ whatIf.salary_delta_pct }}%</strong>
+              <div class="console-body">
+                <div class="sliders-box">
+                  <div class="slider-item">
+                    <div class="slider-head">
+                      <span>调薪幅度</span>
+                      <strong class="tp-mono">
+                        {{ whatIf.salary_delta_pct >= 0 ? '+' : '' }}{{ whatIf.salary_delta_pct }}%
+                      </strong>
+                    </div>
+                    <el-slider v-model="whatIf.salary_delta_pct" :min="-10" :max="30" :step="1" />
                   </div>
-                  <el-slider v-model="whatIf.salary_delta_pct" :min="-10" :max="30" :step="1" />
-                </div>
 
-                <div class="slider-item">
-                  <div class="slider-head">
-                    <span>月均加班时长调整</span>
-                    <strong class="tp-mono">{{ whatIf.overtime_delta_hours >= 0 ? '+' : '' }}{{ whatIf.overtime_delta_hours }} h</strong>
+                  <div class="slider-item">
+                    <div class="slider-head">
+                      <span>月均加班时长调整</span>
+                      <strong class="tp-mono">
+                        {{ whatIf.overtime_delta_hours >= 0 ? '+' : ''
+                        }}{{ whatIf.overtime_delta_hours }} h
+                      </strong>
+                    </div>
+                    <el-slider v-model="whatIf.overtime_delta_hours" :min="-40" :max="10" :step="1" />
                   </div>
-                  <el-slider v-model="whatIf.overtime_delta_hours" :min="-40" :max="10" :step="1" />
-                </div>
 
-                <div class="slider-item">
-                  <div class="slider-head">
-                    <span>并行项目数调整</span>
-                    <strong class="tp-mono">{{ whatIf.project_delta >= 0 ? '+' : '' }}{{ whatIf.project_delta }} 个</strong>
+                  <div class="slider-item">
+                    <div class="slider-head">
+                      <span>并行项目数调整</span>
+                      <strong class="tp-mono">
+                        {{ whatIf.project_delta >= 0 ? '+' : '' }}{{ whatIf.project_delta }} 个
+                      </strong>
+                    </div>
+                    <el-slider v-model="whatIf.project_delta" :min="-3" :max="2" :step="1" />
                   </div>
-                  <el-slider v-model="whatIf.project_delta" :min="-3" :max="2" :step="1" />
-                </div>
 
-                <div class="slider-item">
-                  <div class="slider-head">
-                    <span>预期管理沟通满意度提升</span>
-                    <strong class="tp-mono">+{{ whatIf.satisfaction_boost.toFixed(2) }}</strong>
+                  <div class="slider-item">
+                    <div class="slider-head">
+                      <span>预期管理沟通满意度提升</span>
+                      <strong class="tp-mono">+{{ whatIf.satisfaction_boost.toFixed(2) }}</strong>
+                    </div>
+                    <el-slider v-model="whatIf.satisfaction_boost" :min="0" :max="0.25" :step="0.01" />
                   </div>
-                  <el-slider v-model="whatIf.satisfaction_boost" :min="0" :max="0.25" :step="0.01" />
+
+                  <div class="switch-row">
+                    <span>给予晋升 / 职级突破（清零未晋升年数）</span>
+                    <el-switch v-model="whatIf.promotion_reset" />
+                  </div>
                 </div>
 
-                <div class="switch-row">
-                  <span>给予晋升 / 职级突破（清零未晋升年数）</span>
-                  <el-switch v-model="whatIf.promotion_reset" />
-                </div>
-              </div>
-            </section>
-
-            <section class="tp-panel">
-              <div class="tp-panel-header">
-                <div>
-                  <h2 class="tp-panel-title">干预前后风险对比</h2>
-                  <div class="tp-panel-sub">基于当前激活模型反事实概率重算</div>
-                </div>
-              </div>
-              <div v-loading="simLoading" class="tp-panel-body">
-                <div v-if="simResult" class="delta-banner tp-num">
-                  <div>
-                    <div class="delta-label">预计离职概率降幅</div>
-                    <div
-                      class="delta-number"
-                      :style="{
-                        color:
-                          simResult.risk_reduction > 0
-                            ? 'var(--tp-risk-low)'
-                            : simResult.risk_reduction < 0
-                              ? 'var(--tp-risk-high)'
-                              : 'var(--tp-text-main)',
-                      }"
-                    >
-                      {{ simResult.risk_reduction >= 0 ? '-' : '+'
-                      }}{{ Math.abs(simResult.risk_reduction * 100).toFixed(1) }}%
+                <div v-loading="simLoading" class="sim-output">
+                  <div v-if="simResult" class="delta-banner tp-num">
+                    <div>
+                      <div class="delta-label">预计离职概率降幅</div>
+                      <div
+                        class="delta-number"
+                        :style="{
+                          color:
+                            simResult.risk_reduction > 0
+                              ? 'var(--cirrus-meadow)'
+                              : simResult.risk_reduction < 0
+                                ? 'var(--cirrus-rose)'
+                                : 'var(--cirrus-obsidian)',
+                        }"
+                      >
+                        {{ simResult.risk_reduction >= 0 ? '-' : '+'
+                        }}{{ Math.abs(simResult.risk_reduction * 100).toFixed(1) }}%
+                      </div>
+                    </div>
+                    <div class="level-shift">
+                      <span class="tp-risk-pill" :class="riskClass(simResult.original_risk_level)">
+                        {{ simResult.original_risk_level }}
+                      </span>
+                      <span class="arrow">→</span>
+                      <span class="tp-risk-pill" :class="riskClass(simResult.adjusted_risk_level)">
+                        {{ simResult.adjusted_risk_level }}
+                      </span>
                     </div>
                   </div>
-                  <div class="level-shift">
-                    <span class="tp-risk-pill" :class="riskClass(simResult.original_risk_level)">
-                      {{ simResult.original_risk_level }}
-                    </span>
-                    <span class="arrow">→</span>
-                    <span class="tp-risk-pill" :class="riskClass(simResult.adjusted_risk_level)">
-                      {{ simResult.adjusted_risk_level }}
-                    </span>
-                  </div>
+                  <EChartBox :option="simChartOption" height="235px" />
                 </div>
-                <EChartBox :option="simChartOption" height="230px" />
-              </div>
-            </section>
-          </div>
-
-          <section class="tp-panel">
-            <div class="tp-panel-header">
-              <div>
-                <h2 class="tp-panel-title">单人 Top-5 风险驱动因子归因</h2>
-                <div class="tp-panel-sub">结合个人偏离训练中位数方向与模型全局特征权重计算</div>
               </div>
             </div>
-            <div class="tp-panel-body attribution-grid">
+          </LiquidGlass>
+
+          <section class="cirrus-sheet">
+            <div class="cirrus-sheet-header">
+              <div>
+                <h2 class="cirrus-sheet-title">单人 Top-5 风险驱动因子归因</h2>
+                <div class="cirrus-sheet-sub">结合个人偏离训练中位数方向与模型全局特征权重计算</div>
+              </div>
+            </div>
+            <div class="cirrus-sheet-body attribution-grid">
               <EChartBox :option="factorsOption" height="230px" />
               <div class="factor-list">
                 <div v-for="(f, idx) in prediction.top_factors" :key="f.feature" class="factor-row">
                   <div class="factor-top">
                     <span class="factor-title">
-                      <span class="tp-mono">#{{ idx + 1 }}</span> {{ f.label }}
+                      <span class="tp-mono" style="color: var(--cirrus-citrus)">#{{ idx + 1 }}</span>
+                      {{ f.label }}
                     </span>
-                    <span class="tp-mono factor-impact">贡献占比 {{ (f.impact * 100).toFixed(1) }}%</span>
+                    <span class="tp-mono factor-impact">
+                      贡献占比 {{ (f.impact * 100).toFixed(1) }}%
+                    </span>
                   </div>
                   <div class="factor-desc">{{ f.description }}</div>
                 </div>
@@ -519,7 +558,9 @@ onBeforeUnmount(() => {
         </template>
       </template>
 
-      <el-empty v-else-if="!detailLoading" description="请在左侧选择一位员工查看风险归因与仿真" />
+      <div v-else-if="!detailLoading" class="cirrus-sheet" style="padding: 40px">
+        <el-empty description="请在左侧选择一位员工查看风险归因与仿真" />
+      </div>
     </main>
   </div>
 </template>
@@ -527,32 +568,32 @@ onBeforeUnmount(() => {
 <style scoped>
 .risk-workbench {
   display: grid;
-  grid-template-columns: 310px 1fr;
-  gap: 16px;
+  grid-template-columns: 300px 1fr;
+  gap: 18px;
   align-items: start;
 }
 
 .roster-rail {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 108px);
+  height: calc(100vh - 118px);
   position: sticky;
-  top: 0;
+  top: 86px;
   overflow: hidden;
 }
 
 .rail-top {
-  padding: 14px;
-  border-bottom: 1px solid var(--tp-border);
+  padding: 16px;
+  border-bottom: 1px solid var(--cirrus-hairline);
 }
 
 .rail-list {
   flex: 1;
   overflow-y: auto;
-  padding: 8px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .roster-item {
@@ -560,19 +601,20 @@ onBeforeUnmount(() => {
   text-align: left;
   border: 1px solid transparent;
   background: transparent;
-  border-radius: 8px;
-  padding: 10px 11px;
+  border-radius: 16px;
+  padding: 10px 13px;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 140ms ease;
 }
 
 .roster-item:hover {
-  background: var(--tp-bg);
+  background: rgba(255, 255, 255, 0.72);
 }
 
 .roster-item.is-selected {
-  background: var(--tp-primary-soft);
-  border-color: #bfdbfe;
+  background: #ffffff;
+  border-color: var(--cirrus-sky-border);
+  box-shadow: 0 6px 16px -8px rgba(2, 132, 199, 0.25);
 }
 
 .roster-row-top {
@@ -584,8 +626,8 @@ onBeforeUnmount(() => {
 
 .roster-name {
   font-size: 13.5px;
-  font-weight: 600;
-  color: var(--tp-text-main);
+  font-weight: 500;
+  color: var(--cirrus-obsidian);
 }
 
 .roster-row-sub {
@@ -593,13 +635,13 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   margin-top: 5px;
   font-size: 11.5px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-ink-muted);
 }
 
 .studio-main {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
   min-width: 0;
 }
 
@@ -611,21 +653,25 @@ onBeforeUnmount(() => {
 }
 
 .emp-big-name {
-  font-size: 18px;
-  font-weight: 700;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--cirrus-obsidian);
 }
 
 .emp-code {
   font-size: 12.5px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-sky);
 }
 
+.level-chip,
 .cluster-chip {
-  padding: 2px 9px;
+  padding: 2px 10px;
   border-radius: 999px;
   font-size: 12px;
-  background: var(--tp-surface-muted);
-  color: var(--tp-text-main);
+  background: var(--cirrus-sky-soft);
+  color: #0369a1;
 }
 
 .facts-grid {
@@ -634,8 +680,8 @@ onBeforeUnmount(() => {
 }
 
 .fact-cell {
-  padding: 13px 20px;
-  border-right: 1px solid var(--tp-border);
+  padding: 14px 22px;
+  border-right: 1px solid var(--cirrus-hairline);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -647,25 +693,41 @@ onBeforeUnmount(() => {
 
 .fact-k {
   font-size: 12px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-ink-muted);
 }
 
 .fact-v {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--tp-text-main);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--cirrus-obsidian);
 }
 
-.studio-grid {
-  display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 16px;
+.whatif-console {
+  padding: 20px 24px 22px;
+}
+
+.console-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--cirrus-hairline);
 }
 
 .preset-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.console-body {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 24px;
+  padding-top: 18px;
+  align-items: center;
 }
 
 .sliders-box {
@@ -678,6 +740,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   font-size: 13px;
+  color: var(--cirrus-ink);
   margin-bottom: 2px;
 }
 
@@ -685,30 +748,36 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: 10px;
-  border-top: 1px solid var(--tp-border);
+  padding-top: 12px;
+  border-top: 1px solid var(--cirrus-hairline);
   font-size: 13px;
+}
+
+.sim-output {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .delta-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
-  border-radius: 8px;
-  background: var(--tp-bg);
-  border: 1px solid var(--tp-border);
-  margin-bottom: 10px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.92);
 }
 
 .delta-label {
   font-size: 12px;
-  color: var(--tp-text-muted);
+  color: var(--cirrus-ink-muted);
 }
 
 .delta-number {
-  font-size: 24px;
-  font-weight: 700;
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
   line-height: 1.2;
 }
 
@@ -719,8 +788,7 @@ onBeforeUnmount(() => {
 }
 
 .arrow {
-  color: var(--tp-text-muted);
-  font-weight: 600;
+  color: var(--cirrus-ink-muted);
 }
 
 .attribution-grid {
@@ -737,10 +805,10 @@ onBeforeUnmount(() => {
 }
 
 .factor-row {
-  padding: 10px 12px;
-  border: 1px solid var(--tp-border);
-  border-radius: 8px;
-  background: var(--tp-bg);
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: rgba(248, 250, 252, 0.72);
+  border: 1px solid var(--cirrus-hairline);
 }
 
 .factor-top {
@@ -751,17 +819,17 @@ onBeforeUnmount(() => {
 }
 
 .factor-title {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .factor-impact {
-  color: var(--tp-risk-high);
+  color: var(--cirrus-rose);
   font-size: 12px;
 }
 
 .factor-desc {
   font-size: 12.5px;
-  color: var(--tp-text-secondary);
+  color: var(--cirrus-ink-secondary);
 }
 
 @media (max-width: 1120px) {
@@ -772,7 +840,7 @@ onBeforeUnmount(() => {
     position: static;
     height: 320px;
   }
-  .studio-grid,
+  .console-body,
   .attribution-grid,
   .facts-grid {
     grid-template-columns: 1fr;
