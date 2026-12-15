@@ -7,7 +7,6 @@ declare module 'vue-router' {
     public?: boolean
     title?: string
     roles?: string[]
-    phase?: string
   }
 }
 
@@ -38,34 +37,26 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'employees',
         name: 'Employees',
-        component: () => import('@/views/PlaceholderView.vue'),
-        meta: { roles: ['admin'], title: '研发人才档案管理', phase: 'M2.1' },
+        component: () => import('@/views/EmployeesView.vue'),
+        meta: { roles: ['admin'], title: '研发人才档案管理' },
       },
       {
         path: 'risk-center',
         name: 'RiskCenter',
-        component: () => import('@/views/PlaceholderView.vue'),
-        meta: {
-          roles: ['admin'],
-          title: '离职风险预警与 What-If 仿真',
-          phase: 'M2.2 / M3',
-        },
+        component: () => import('@/views/RiskCenterView.vue'),
+        meta: { roles: ['admin'], title: '离职风险预警与 What-If 仿真' },
       },
       {
         path: 'model-lab',
         name: 'ModelLab',
-        component: () => import('@/views/PlaceholderView.vue'),
-        meta: { roles: ['admin'], title: '机器学习模型实验室', phase: 'M2.2 / M3' },
+        component: () => import('@/views/ModelLabView.vue'),
+        meta: { roles: ['admin'], title: '机器学习模型实验室' },
       },
       {
         path: 'ai-advisor',
         name: 'AiAdvisor',
-        component: () => import('@/views/PlaceholderView.vue'),
-        meta: {
-          roles: ['admin', 'employee'],
-          title: 'DeepSeek 智能决策顾问',
-          phase: 'M3',
-        },
+        component: () => import('@/views/AiAdvisorView.vue'),
+        meta: { roles: ['admin', 'employee'], title: 'DeepSeek 智能决策顾问' },
       },
       {
         path: 'my-portal',
